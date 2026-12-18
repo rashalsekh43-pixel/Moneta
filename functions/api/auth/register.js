@@ -1,4 +1,4 @@
-import { randomHex, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
+import { passwordSalt, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
 import { checkMutation, cookieHeader, fail, json, readJson } from "../../_lib/http.js";
 import { email, text, validPassword } from "../../_lib/validation.js";
 
@@ -18,7 +18,7 @@ export async function onRequestPost({ request, env }) {
 
   try {
     const userId = crypto.randomUUID();
-    const salt = randomHex(16);
+    const salt = passwordSalt();
     const hash = await passwordHash(data.password, salt);
     const token = secureToken();
     const tokenHash = await sha256(token);

@@ -1,3 +1,5 @@
+import { pbkdf2 } from "@noble/hashes/pbkdf2";
+import { sha256 as sha256Digest } from "@noble/hashes/sha256";
 import { json } from "./http.js";
 
 const SESSION_COOKIE = "__Host-moneta_session";
@@ -10,11 +12,42 @@ export async function sha256(value) {
   return bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
+// Workers caps each PBKDF2 operation at 100,000 iterations. Version 2
+// feeds each 256-bit result into the next stage, keeping 400k total rounds.
+// This is a distinct format, never reinterpret an old hash as a chained one.
+export function passwordSalt() {
+  return "v2:" + randomHex(16);
+}
+
+async function derive(input, salt, iterations) {
+  const key = await crypto.subtle.importKey("raw", input, "PBKDF2", false, ["deriveBits"]);
+  return crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+}
+
 export async function passwordHash(password, saltHex) {
-  const salt = Uint8Array.from(saltHex.match(/.{2}/g), (byte) => Number.parseInt(byte, 16));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 310_000, hash: "SHA-256" }, key, 256);
-  return bytesToHex(bits);
+  const versioned = saltHex.startsWith("v2:");
+  const salt = Uint8Array.from(saltHex.replace(/^v2:/, "").match(/.{2}/g), byte => parseInt(byte, 16));
+  let input = new TextEncoder().encode(password);
+  if (!versioned) {
+    try {
+      return bytesToHex(await derive(input, salt, 310000));
+    } catch (error) {
+      if (error.name !== "NotSupportedError") throw error;
+      return bytesToHex(pbkdf2(sha256Digest, input, salt, { c: 310000, dkLen: 32 }));
+    }
+  }
+  for (let stage = 0; stage < 4; stage++) input = await derive(input, salt, 100000);
+  return bytesToHex(input);
+}
+
+export async function verifyPassword(password, saltHex, stored) {
+  // Untagged accounts may also have been created with the Workers limit.
+  if (/^[0-9a-f]{32}$/i.test(saltHex)) {
+    const salt = Uint8Array.from(saltHex.match(/../g), byte => parseInt(byte, 16));
+    const candidate = await derive(new TextEncoder().encode(password), salt, 100000);
+    if (constantTimeEqual(bytesToHex(candidate), stored)) return true;
+  }
+  return constantTimeEqual(await passwordHash(password, saltHex), stored);
 }
 
 export function randomHex(byteLength) {

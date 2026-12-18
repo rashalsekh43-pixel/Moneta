@@ -1,4 +1,4 @@
-import { constantTimeEqual, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
+import { verifyPassword, secureToken, sha256 } from "../../_lib/auth.js";
 import { checkMutation, cookieHeader, fail, json, readJson } from "../../_lib/http.js";
 import { email } from "../../_lib/validation.js";
 
@@ -41,9 +41,9 @@ export async function onRequestPost({ request, env }) {
 
     const user = await env.DB.prepare("SELECT id, full_name, email, password_hash, password_salt, created_at FROM users WHERE email = ? LIMIT 1")
       .bind(normalizedEmail).first();
-    const salt = user ? user.password_salt : "00000000000000000000000000000000";
-    const candidate = await passwordHash(data.password, salt);
-    if (!user || !constantTimeEqual(candidate, user.password_hash)) {
+    const salt = user ? user.password_salt : "v2:00000000000000000000000000000000";
+    const matches = await verifyPassword(data.password, salt, user?.password_hash || "0".repeat(64));
+    if (!user || !matches) {
       const [emailAttempts, ipAttempts] = await Promise.all([
         incrementAttempt(env, emailKey, now),
         incrementAttempt(env, ipKey, now)

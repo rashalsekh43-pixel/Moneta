@@ -16,3 +16,21 @@ test("existing PBKDF2 records remain readable", async () => {
   assert.equal(await passwordHash("Example 123", salt),
     pbkdf2Sync("Example 123", Buffer.from(salt,"hex"), 310000, 32, "sha256").toString("hex"));
 });
+
+test("Workers limits and both untagged formats", async t => {
+  const { passwordSalt, verifyPassword } = await import("../functions/_lib/auth.js");
+  const derive = crypto.subtle.deriveBits.bind(crypto.subtle);
+  t.mock.method(crypto.subtle, "deriveBits", (opts, ...args) => {
+    if (opts.iterations > 100000) throw new DOMException("limit", "NotSupportedError");
+    return derive(opts, ...args);
+  });
+  const salt = passwordSalt();
+  const hash = await passwordHash("example", salt);
+  assert.equal(await verifyPassword("example", salt, hash), true);
+  assert.equal(await verifyPassword("wrong", salt, hash), false);
+  const legacy = salt.slice(3);
+  for (const rounds of [100000,310000]) {
+    const old = pbkdf2Sync("example", Buffer.from(legacy,"hex"), rounds, 32, "sha256").toString("hex");
+    assert.equal(await verifyPassword("example",legacy,old), true);
+  }
+});
