@@ -39,3 +39,22 @@ matching versions of the free Filesystem and Share plugins for native exports.
 The browser uses same-origin requests. The native build does not put session
 tokens in JavaScript storage. Verify cookie persistence, logout, safe areas
 and file sharing on the target Android version before release.
+
+## AI Assistant
+
+The preview and production Pages environments use Workers AI. Local development
+uses a labeled calculated summary without making a remote inference request.
+Apply migration 0004 on new or existing databases. It preserves existing
+conversation and rate-limit tables. The assistant shows active conversations
+and loads the latest 200 messages in a selected thread.
+
+Sending a question shares it, up to four recent message excerpts and a financial
+summary with Cloudflare Workers AI. Names, email addresses, transaction titles,
+notes and goal names are excluded from the summary. Avoid including sensitive
+information in questions. Chat history stays in D1 until the conversation or
+account is deleted. Clearing transactions and budgets does not delete chats.
+
+Each account can send eight messages per minute. Each database allows up to
+50 AI calls per UTC day, then uses the calculated summary. Model responses are
+limited to 240 tokens. These limits constrain Moneta usage. Cloudflare's free
+allowance is shared with other workloads on the account.
