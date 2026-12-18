@@ -20,6 +20,22 @@
           "database_id": "01fb5b7c-edec-4b12-8529-a661217a33a9",
           "migrations_dir": "migrations"
         }
+      ],
+      "ai": {
+        "binding": "AI"
+      }
+    },
+    "production": {
+      "ai": {
+        "binding": "AI"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "moneta",
+          "database_id": "ff4e255b-4aac-48e1-bd12-dff143e3e4d9",
+          "migrations_dir": "migrations"
+        }
       ]
     }
   }

@@ -364,16 +364,202 @@
     $("#budget-symbol").textContent = CURRENCIES[state.currency].symbol;
   }
 
+  function renderEstimate() {
+    const month = $("#ai-month").value || currentMonth;
+    const limit = budgetsFor(month).monthly;
+    const spent = sum(getMonthTransactions(month, "expense"));
+    const purchase = Math.max(0, Number($("#purchase").value));
+    const bills = plans.filter(p => p.kind === "bill" && p.due.startsWith(month)).sort((a,b) => a.due.localeCompare(b.due));
+    const due = sum(bills);
+    const remaining = Math.round((limit-spent-due-purchase)*100)/100;
+    const row = (label, amount) => `<div class="sim-row"><span>${escapeHtml(label)}</span><strong>${formatMoney(amount)}</strong></div>`;
+    $("#estimate").innerHTML = `
+      ${limit ? row("Monthly limit",limit) : ""}
+      ${row("Recorded expenses",spent)}
+      ${row("Next bills in month",due)}
+      ${bills.map(p => row(formatDate(p.due,{month:"short",day:"numeric"}) + " · " + p.title,p.amount)).join("")}
+      <div class="sim-result ${limit && remaining < 0 ? "deficit" : ""}">
+        <small>${!limit ? "Total with purchase" : remaining < 0 ? "Over budget by" : "Left after purchase"}</small>
+        <strong>${formatMoney(limit ? Math.abs(remaining) : spent+due+purchase)}</strong>
+      </div>
+      <p>${!limit ? "Set a monthly limit to check affordability." : "Includes only recorded expenses and the next scheduled charge per bill in this month."}</p>`;
+  }
+
+  function setupAssistant() {
+    const threads = $("#threads");
+    const log = $("#messages");
+    const field = $("#question");
+    const month = $("#ai-month");
+    month.value = currentMonth;
+    month.onchange = () => {
+      if (!isValidMonthKey(month.value)) month.value = currentMonth;
+      renderEstimate();
+    };
+    $("#purchase").oninput = renderEstimate;
+    $("#adjust-budget").addEventListener("click", () => {
+      budgetMonth = $("#budget-month").value = month.value;
+      renderBudgets();
+    });
+    let busy = false;
+    function lock(value) {
+      busy = value;
+      for (const el of $$("#page-ai .chat-card button, #threads, #question, #ai-month")) el.disabled = value;
+      log.setAttribute("aria-busy", String(value));
+    }
+    function welcome() {
+      log.innerHTML = `<div class="chat-welcome">${icon("sparkles")}<h2>What’s on your mind?</h2>
+        <p>${isGuest ? "Sign in to use AI and save chats. You can try the simulator here." : "Ask about your budget, savings or spending for the selected month."}</p></div>`;
+      refreshIcons();
+      $("#remove-thread").hidden = !threads.value;
+    }
+    function bubble(role, content) {
+      const node = document.createElement("div");
+      node.className = role === "user" ? "bubble mine" : "bubble";
+      node.textContent = content;
+      log.append(node);
+      log.scrollTop = log.scrollHeight;
+      return node;
+    }
+    function path() {
+      return "/api/ai" + (threads.value ? "?id=" + encodeURIComponent(threads.value) : "");
+    }
+    async function history() {
+      const selected = threads.value;
+      const { chats } = await api("/api/ai");
+      threads.replaceChildren(new Option("New conversation",""), ...chats.map(c => new Option(c.title,c.id)));
+      threads.value = chats.some(c => c.id === selected) ? selected : "";
+      $("#remove-thread").hidden = !threads.value;
+    }
+    async function run(action) {
+      if (busy || isGuest) return;
+      lock(true);
+      try { await action(); }
+      catch (error) { toast(error.message,"error"); }
+      finally { lock(false); }
+    }
+    $("#new-thread").onclick = () => {
+      threads.value = "";
+      field.value = "";
+      welcome();
+      field.focus();
+    };
+    threads.onchange = () => run(async () => {
+      field.value = "";
+      welcome();
+      if (!threads.value) return;
+      const { messages } = await api(path());
+      log.replaceChildren();
+      for (const m of messages) bubble(m.role,m.content);
+    });
+    $("#remove-thread").onclick = () => {
+      const target = path();
+      requestConfirmation("Permanently delete this conversation and its messages?", "Delete chat", () => run(async () => {
+        await api(target,{ method:"DELETE" });
+        threads.selectedOptions[0].remove();
+        threads.value = "";
+        welcome();
+      }));
+    };
+    $("#ask").onsubmit = event => {
+      event.preventDefault();
+      const message = field.value.trim();
+      if (!message) return;
+      run(async () => {
+        $(".chat-welcome",log)?.remove();
+        const sent = bubble("user",message);
+        const pending = bubble("assistant","Reviewing your month…");
+        field.value = "";
+        try {
+          const result = await api(path(), { method:"POST",body:{message,month:month.value} });
+          pending.textContent = result.reply;
+          log.scrollTop = log.scrollHeight;
+          if (!threads.value) threads.add(new Option(message.slice(0,65),result.id),1);
+          threads.value = result.id;
+          $("#remove-thread").hidden = false;
+        } catch (error) {
+          sent.remove();
+          pending.remove();
+          field.value = message;
+          throw error;
+        }
+      });
+    };
+    field.onkeydown = e => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        $("#ask").requestSubmit();
+      }
+    };
+    for (const button of $$(".suggestions button")) button.onclick = () => {
+      field.value = button.textContent;
+      field.focus();
+    };
+    return () => {
+      renderEstimate();
+      if (!log.childElementCount || $(".chat-welcome",log)) welcome();
+      if (isGuest) lock(true);
+      else {
+        if ($("#chat-disclosure").hidden) lock(false);
+        run(history);
+      }
+      $("#chat-disclosure").hidden = isGuest;
+    };
+  }
+
+  function setupShortcuts() {
+    const dialog = $("#commands");
+    const search = $("#command-search");
+    const list = $("#command-results");
+    const actions = $$(".nav-link").map(link => [link.querySelector("span").textContent, () => setPage(link.dataset.nav)]);
+    actions.push(["Add transaction", () => openTransactionModal()], ["Export filtered CSV", exportCsv],
+      ["Switch theme", () => $("#theme-toggle").click()]);
+    function filter() {
+      const query = search.value.toLowerCase().trim();
+      list.replaceChildren();
+      const matches = actions.filter(([label]) => label.toLowerCase().includes(query));
+      if (query) {
+        const records = state.transactions.filter(item => item.title.toLowerCase().includes(query)).slice(0,6);
+        for (const item of records) matches.push([item.title + " · " + formatMoney(item.amount) + " · " + item.date, () => openTransactionModal(item)]);
+      }
+      for (const [label,action] of matches) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.onclick = () => { dialog.close(); action(); };
+        list.append(button);
+      }
+      if (!matches.length) list.textContent = "No matches";
+    }
+    $("#quick-search").onclick = () => {
+      search.value = "";
+      filter();
+      dialog.showModal();
+      search.focus();
+    };
+    $("#command-close").onclick = () => dialog.close();
+    search.oninput = filter;
+    search.onkeydown = e => {
+      if (e.key === "Enter") list.firstElementChild?.click();
+    };
+    document.addEventListener("keydown", e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !$("#app-shell").hidden && !$(".modal-backdrop.open")) {
+        e.preventDefault();
+        if (!dialog.open) $("#quick-search").click();
+      }
+    });
+  }
+
+  let openAssistant;
   function setPage(name) {
     const fromDashboard = $("#page-dashboard").classList.contains("active");
     const pageName = name;
     $$(".page-section").forEach((section) => section.classList.toggle("active", section.id === `page-${pageName}`));
     $$(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.nav === pageName));
-    const crumbs = { dashboard: "Overview", transactions: "Transactions", budgets: "Budgets", reports: "Reports", plans: "Goals & bills", settings: "Settings" };
+    const crumbs = { ai: "AI Assistant", dashboard: "Overview", transactions: "Transactions", budgets: "Budgets", reports: "Reports", plans: "Goals & bills", settings: "Settings" };
     $("#page-crumb").textContent = crumbs[pageName] || "Overview";
     $("#sidebar").classList.remove("open");
     $("#mobile-backdrop").classList.remove("open");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    if (pageName === "ai") openAssistant();
     if (pageName === "reports") updateReports();
     if (pageName === "budgets" && fromDashboard) {
       $("#budget-month").value = budgetMonth = dashboardMonth;
@@ -1088,6 +1274,7 @@
   }
 
   function renderAll() {
+    renderEstimate();
     renderPlans();
     renderDashboard();
     renderTransactions();
@@ -1260,6 +1447,18 @@
       if (callback) callback();
     });
     setupPlans();
+    openAssistant = setupAssistant();
+    setupShortcuts();
+    $("#copy-budget").onclick = () => {
+      const prior = previousMonths(budgetMonth,2)[0];
+      const source = budgetsFor(prior);
+      if (!source.monthly && !Object.keys(source.categories).length) return toast("No limits saved for " + monthLabel(prior), "error");
+      $("#monthly-budget-input").value = source.monthly || "";
+      $$("[data-budget-category]").forEach(input => {
+        input.value = source.categories[input.dataset.budgetCategory] || "";
+      });
+      toast("Copied limits from " + monthLabel(prior) + ". Review before saving.");
+    };
     $("#category-legend").addEventListener("click", event => {
       const button = event.target.closest("[data-category]");
       if (button) inspectCategory(button.dataset.category);
