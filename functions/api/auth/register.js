@@ -1,4 +1,4 @@
-import { randomHex, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
+import { passwordSalt, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
 import { checkMutation, cookieHeader, fail, json, readJson } from "../../_lib/http.js";
 import { email, text, validPassword } from "../../_lib/validation.js";
 
@@ -16,13 +16,13 @@ export async function onRequestPost({ request, env }) {
   if (!validPassword(data.password)) return fail("Password must be between 10 and 128 characters.");
   if (data.password !== data.confirmPassword) return fail("Passwords do not match.");
 
-  const userId = crypto.randomUUID();
-  const salt = randomHex(16);
-  const hash = await passwordHash(data.password, salt);
-  const token = secureToken();
-  const tokenHash = await sha256(token);
-  const now = Math.floor(Date.now() / 1000);
   try {
+    const userId = crypto.randomUUID();
+    const salt = passwordSalt();
+    const hash = await passwordHash(data.password, salt);
+    const token = secureToken();
+    const tokenHash = await sha256(token);
+    const now = Math.floor(Date.now() / 1000);
     await env.DB.batch([
       env.DB.prepare("INSERT INTO users (id, full_name, email, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(userId, fullName, normalizedEmail, hash, salt, now),

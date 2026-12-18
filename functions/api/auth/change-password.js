@@ -1,4 +1,4 @@
-import { authenticate, constantTimeEqual, passwordHash, randomHex, sha256 } from "../../_lib/auth.js";
+import { authenticate, verifyPassword, passwordHash, passwordSalt, sha256 } from "../../_lib/auth.js";
 import { checkMutation, fail, json, readJson } from "../../_lib/http.js";
 import { validPassword } from "../../_lib/validation.js";
 
@@ -16,10 +16,10 @@ export async function onRequestPost({ request, env }) {
 
   try {
     const row = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(auth.user.id).first();
-    if (!row || !constantTimeEqual(await passwordHash(data.currentPassword, row.password_salt), row.password_hash)) {
-      return fail("Current password is incorrect.", 401);
+    if (!row || !(await verifyPassword(data.currentPassword, row.password_salt, row.password_hash))) {
+      return fail("Current password is incorrect.", 403);
     }
-    const salt = randomHex(16);
+    const salt = passwordSalt();
     const hash = await passwordHash(data.newPassword, salt);
     const now = Math.floor(Date.now() / 1000);
     await env.DB.batch([

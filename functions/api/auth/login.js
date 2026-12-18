@@ -1,4 +1,4 @@
-import { constantTimeEqual, passwordHash, secureToken, sha256 } from "../../_lib/auth.js";
+import { verifyPassword, secureToken, sha256 } from "../../_lib/auth.js";
 import { checkMutation, cookieHeader, fail, json, readJson } from "../../_lib/http.js";
 import { email } from "../../_lib/validation.js";
 
@@ -41,9 +41,9 @@ export async function onRequestPost({ request, env }) {
 
     const user = await env.DB.prepare("SELECT id, full_name, email, password_hash, password_salt, created_at FROM users WHERE email = ? LIMIT 1")
       .bind(normalizedEmail).first();
-    const salt = user ? user.password_salt : "00000000000000000000000000000000";
-    const candidate = await passwordHash(data.password, salt);
-    if (!user || !constantTimeEqual(candidate, user.password_hash)) {
+    const salt = user ? user.password_salt : "v2:00000000000000000000000000000000";
+    const matches = await verifyPassword(data.password, salt, user?.password_hash || "0".repeat(64));
+    if (!user || !matches) {
       const [emailAttempts, ipAttempts] = await Promise.all([
         incrementAttempt(env, emailKey, now),
         incrementAttempt(env, ipKey, now)
@@ -58,12 +58,14 @@ export async function onRequestPost({ request, env }) {
     const tokenHash = await sha256(token);
     const remember = data.rememberMe === true;
     const expiresIn = remember ? REMEMBER_SECONDS : SESSION_SECONDS;
-    await env.DB.batch([
+    const writes = await env.DB.batch([
       env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").bind(emailKey),
       env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
-      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-        .bind(tokenHash, user.id, now + expiresIn, now)
+      // A concurrent password change must also invalidate in-flight sign-ins.
+      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT ?, id, ?, ? FROM users WHERE id=? AND password_hash=? AND email=?")
+        .bind(tokenHash, now + expiresIn, now, user.id, user.password_hash, normalizedEmail)
     ]);
+    if (!writes[2].meta.changes) return fail("Account changed. Please sign in again.", 401);
     return json({
       user: { id: user.id, fullName: user.full_name, email: user.email, createdAt: user.created_at }
     }, 200, { "set-cookie": cookieHeader(token, remember ? REMEMBER_SECONDS : null) });
