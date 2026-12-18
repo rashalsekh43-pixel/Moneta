@@ -20,7 +20,7 @@ command and `dist` as the output directory. Keep the existing D1 database bound
 as `DB`. Check the target and back it up before applying pending migrations via
 `npm run d1:apply:remote` in the authorized Cloudflare environment. Apply them
 before deploying. Do not recreate the database. Migration 0003 adds the plans
-table and an index. Use a separate D1 database for preview deployments.
+table and an index. The preview environment binds DB to moneta-preview. Apply future preview migrations with `npx wrangler d1 migrations apply moneta-preview --remote --env preview`.
 
 Monthly expenses are ledger entries. Opening a signed-in workspace or updating
 a plan posts due entries through today in UTC. Dates clamp to month end and
