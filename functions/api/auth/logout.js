@@ -5,6 +5,7 @@ export async function onRequestPost({ request, env }) {
   const originError = checkMutation(request);
   if (originError) return originError;
   const auth = await authenticate(request, env);
+  if (auth.response && (auth.response.status === 503 || request.headers.has("X-Moneta-User"))) return auth.response;
   if (auth.tokenHash) {
     try {
       await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(auth.tokenHash).run();

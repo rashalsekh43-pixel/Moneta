@@ -12,7 +12,7 @@ export async function onRequestDelete({ request, env }) {
   try {
     const user = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(auth.user.id).first();
     if (!user || !constantTimeEqual(await passwordHash(data.password, user.password_salt), user.password_hash)) {
-      return fail("Password is incorrect.", 401);
+      return fail("Password is incorrect.", 403);
     }
     await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(auth.user.id).run();
     return json({ ok: true }, 200, { "set-cookie": clearCookieHeader() });

@@ -16,13 +16,13 @@ export async function onRequestPost({ request, env }) {
   if (!validPassword(data.password)) return fail("Password must be between 10 and 128 characters.");
   if (data.password !== data.confirmPassword) return fail("Passwords do not match.");
 
-  const userId = crypto.randomUUID();
-  const salt = randomHex(16);
-  const hash = await passwordHash(data.password, salt);
-  const token = secureToken();
-  const tokenHash = await sha256(token);
-  const now = Math.floor(Date.now() / 1000);
   try {
+    const userId = crypto.randomUUID();
+    const salt = randomHex(16);
+    const hash = await passwordHash(data.password, salt);
+    const token = secureToken();
+    const tokenHash = await sha256(token);
+    const now = Math.floor(Date.now() / 1000);
     await env.DB.batch([
       env.DB.prepare("INSERT INTO users (id, full_name, email, password_hash, password_salt, created_at) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(userId, fullName, normalizedEmail, hash, salt, now),

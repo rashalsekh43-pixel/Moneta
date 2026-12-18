@@ -3,11 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler pages dev .",
+    "dev": "npm run build && wrangler pages dev dist",
     "d1:apply:local": "wrangler d1 migrations apply moneta --local",
-    "d1:apply:remote": "wrangler d1 migrations apply moneta --remote"
+    "d1:apply:remote": "wrangler d1 migrations apply moneta --remote",
+    "build": "node build.js",
+    "test": "node --test --test-isolation=none"
   },
   "devDependencies": {
     "wrangler": "^4.161.0"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "chart.js": "^4.6.3",
+    "lucide": "^0.468.0"
   }
 }

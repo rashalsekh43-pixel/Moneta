@@ -59,6 +59,8 @@ export async function authenticate(request, env) {
       "SELECT users.id, users.full_name, users.email, users.created_at, sessions.token_hash FROM sessions JOIN users ON users.id = sessions.user_id WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1"
     ).bind(tokenHash, now).first();
     if (!row) return { response: json({ error: "Session expired. Please sign in again." }, 401) };
+    const expected = request.headers.get("X-Moneta-User");
+    if (expected && expected !== row.id) return { response: json({ error: "Account changed. Reload Moneta." }, 401) };
     return { user: { id: row.id, fullName: row.full_name, email: row.email, createdAt: row.created_at }, tokenHash };
   } catch (error) {
     console.error("Authentication database lookup failed.");

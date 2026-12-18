@@ -58,12 +58,14 @@ export async function onRequestPost({ request, env }) {
     const tokenHash = await sha256(token);
     const remember = data.rememberMe === true;
     const expiresIn = remember ? REMEMBER_SECONDS : SESSION_SECONDS;
-    await env.DB.batch([
+    const writes = await env.DB.batch([
       env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").bind(emailKey),
       env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
-      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)")
-        .bind(tokenHash, user.id, now + expiresIn, now)
+      // A concurrent password change must also invalidate in-flight sign-ins.
+      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT ?, id, ?, ? FROM users WHERE id=? AND password_hash=? AND email=?")
+        .bind(tokenHash, now + expiresIn, now, user.id, user.password_hash, normalizedEmail)
     ]);
+    if (!writes[2].meta.changes) return fail("Account changed. Please sign in again.", 401);
     return json({
       user: { id: user.id, fullName: user.full_name, email: user.email, createdAt: user.created_at }
     }, 200, { "set-cookie": cookieHeader(token, remember ? REMEMBER_SECONDS : null) });

@@ -17,7 +17,7 @@ export async function onRequestPost({ request, env }) {
   try {
     const row = await env.DB.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").bind(auth.user.id).first();
     if (!row || !constantTimeEqual(await passwordHash(data.currentPassword, row.password_salt), row.password_hash)) {
-      return fail("Current password is incorrect.", 401);
+      return fail("Current password is incorrect.", 403);
     }
     const salt = randomHex(16);
     const hash = await passwordHash(data.newPassword, salt);
