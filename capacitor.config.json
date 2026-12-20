@@ -8,8 +8,8 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 500,
-      "backgroundColor": "#80EF0B"
+      "launchShowDuration": 0, "launchFadeOutDuration": 0,
+      "backgroundColor": "#80ED00"
     }
   },
   "loggingBehavior": "none"
