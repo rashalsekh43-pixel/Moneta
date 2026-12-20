@@ -8,7 +8,8 @@ export async function onRequestPost({ request, env }) {
   if (auth.response && (auth.response.status === 503 || request.headers.has("X-Moneta-User"))) return auth.response;
   if (auth.tokenHash) {
     try {
-      await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(auth.tokenHash).run();
+      if (new URL(request.url).searchParams.get("all") === "1" && auth.user) await env.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(auth.user.id).run();
+      else await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(auth.tokenHash).run();
     } catch (error) {
       console.error("Could not invalidate session during sign-out.");
       return json({ error: "Could not sign out. Please try again." }, 503);

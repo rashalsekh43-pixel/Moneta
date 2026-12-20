@@ -7,7 +7,7 @@ export async function snapshot(db, owner, month) {
       .bind(owner, month + "-%"),
     db.prepare("SELECT category,amount_cents AS cents FROM budgets WHERE user_id=? AND month=?").bind(owner, month),
     db.prepare("SELECT SUM(MAX(amount_cents-saved_cents,0)) AS remaining FROM plans WHERE user_id=? AND kind='goal'").bind(owner),
-    db.prepare("SELECT SUM(amount_cents) AS due FROM plans WHERE user_id=? AND kind='bill' AND next_date LIKE ?").bind(owner, month + "-%"),
+    db.prepare("SELECT SUM(amount_cents) AS due FROM plans WHERE user_id=? AND kind='bill' AND paused=0 AND next_date LIKE ?").bind(owner, month + "-%"),
     db.prepare("SELECT currency FROM user_settings WHERE user_id=?").bind(owner)
   ]);
   const income = totals.results.filter(t => t.type === "income").reduce((sum,t) => sum+t.cents,0);

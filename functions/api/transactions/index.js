@@ -1,6 +1,6 @@
 import { authenticate } from "../../_lib/auth.js";
 import { checkMutation, fail, json, readJson } from "../../_lib/http.js";
-import { validTransaction } from "../../_lib/validation.js";
+import { ledgerFields, validTransaction } from "../../_lib/validation.js";
 
 function toClient(row) {
   return {
@@ -10,7 +10,7 @@ function toClient(row) {
     type: row.type,
     category: row.category,
     date: row.transaction_date,
-    notes: row.notes
+    notes: row.notes, wallet: row.wallet, payment: row.payment, clock: row.clock, revision: row.updated_at
   };
 }
 
@@ -19,7 +19,7 @@ export async function onRequestGet({ request, env }) {
   if (auth.response) return auth.response;
   try {
     const result = await env.DB.prepare(
-      "SELECT id, title, amount_cents, type, category, transaction_date, notes FROM transactions WHERE user_id = ? ORDER BY transaction_date DESC, created_at DESC LIMIT 10000"
+      "SELECT id, title, amount_cents, type, category, transaction_date, notes, wallet, payment, clock, updated_at FROM transactions WHERE user_id = ? ORDER BY transaction_date DESC, created_at DESC LIMIT 10000"
     ).bind(auth.user.id).all();
     return json({ transactions: (result.results || []).map(toClient) });
   } catch (error) {
@@ -37,13 +37,16 @@ export async function onRequestPost({ request, env }) {
   if (error) return error;
   const transaction = validTransaction(data);
   if (!transaction) return fail("Transaction details are invalid.");
-  const id = crypto.randomUUID();
-  const now = Math.floor(Date.now() / 1000);
+  const id = /^[a-f0-9-]{36}$/.test(data.clientId) ? data.clientId : crypto.randomUUID();
+  const fields = await ledgerFields(env.DB, auth.user.id, data);
+  if (!fields) return fail("Invalid account, method or time.");
+  const now = Date.now();
   try {
-    await env.DB.prepare(
-      "INSERT INTO transactions (id, user_id, title, amount_cents, type, category, transaction_date, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(id, auth.user.id, transaction.title, transaction.amountCents, transaction.type, transaction.category, transaction.date, transaction.notes, now, now).run();
-    return json({ transaction: { id, title: transaction.title, amount: transaction.amountCents / 100, type: transaction.type, category: transaction.category, date: transaction.date, notes: transaction.notes } }, 201);
+    const result = await env.DB.prepare(
+      "INSERT OR IGNORE INTO transactions (id, user_id, title, amount_cents, type, category, transaction_date, notes, created_at, updated_at,wallet,payment,clock) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(id, auth.user.id, transaction.title, transaction.amountCents, transaction.type, transaction.category, transaction.date, transaction.notes, Math.floor(now/1000), now, fields.wallet, fields.payment, fields.clock).run();
+    if (!result.meta.changes) return fail("Entry already exists. Refresh before retrying.",409);
+    return json({ transaction: { id, title: transaction.title, amount: transaction.amountCents / 100, type: transaction.type, category: transaction.category, date: transaction.date, notes: transaction.notes, ...fields, revision: now } }, 201);
   } catch (error) {
     console.error("Could not create user transaction.");
     return fail("Could not save this transaction right now.", 503);

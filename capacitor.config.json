@@ -1,0 +1,16 @@
+{
+  "appId": "com.moneta.expensetracker",
+  "appName": "Moneta",
+  "webDir": "dist",
+  "android": {
+    "adjustMarginsForEdgeToEdge": "auto",
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 500,
+      "backgroundColor": "#80EF0B"
+    }
+  },
+  "loggingBehavior": "none"
+}

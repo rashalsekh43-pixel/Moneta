@@ -70,7 +70,7 @@ export async function onRequest({ request, env }) {
     if (!question || !validMonth(data.month)) return fail("Choose a month and enter a question of up to 600 characters.");
     if (!await allowed(db,"moneta:chat:"+owner,60,8)) return fail("Please wait a minute before asking another question.",429);
     const financials = await snapshot(db,owner,data.month);
-    const reply = await answer(env,financials,question,await messages(4));
+    const reply = await answer(data.consent === true ? env : { DB: db },financials,question,await messages(4));
     const chat = id || crypto.randomUUID();
     const now = Math.floor(Date.now()/1000);
     const insert = (role,content) => db.prepare(`INSERT INTO ai_messages(id,conversation_id,role,content,created_at)

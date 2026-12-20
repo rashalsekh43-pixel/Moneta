@@ -1,4 +1,4 @@
-import { authenticate } from "../../_lib/auth.js";
+import { authenticate, verifyPassword } from "../../_lib/auth.js";
 import { checkMutation, fail, json, readJson } from "../../_lib/http.js";
 import { email, text } from "../../_lib/validation.js";
 
@@ -13,6 +13,10 @@ export async function onRequestPut({ request, env }) {
   const normalizedEmail = email(data.email);
   if (!fullName || !normalizedEmail) return fail("Enter a valid name and email address.");
   try {
+    if (normalizedEmail !== auth.user.email) {
+      const row=await env.DB.prepare("SELECT password_hash,password_salt FROM users WHERE id=?").bind(auth.user.id).first();
+      if(typeof data.password!=="string" || data.password.length>128 || !await verifyPassword(data.password,row.password_salt,row.password_hash)) return fail("Confirm your password to change email.",403);
+    }
     const result = await env.DB.prepare("UPDATE users SET full_name = ?, email = ? WHERE id = ?")
       .bind(fullName, normalizedEmail, auth.user.id).run();
     if (!result.meta || result.meta.changes === 0) return fail("Account not found.", 404);

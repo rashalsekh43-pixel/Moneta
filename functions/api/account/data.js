@@ -9,6 +9,9 @@ export async function onRequestDelete({ request, env }) {
   try {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM transactions WHERE user_id = ?").bind(auth.user.id),
+      env.DB.prepare("DELETE FROM transfers WHERE user_id = ?").bind(auth.user.id),
+      env.DB.prepare("DELETE FROM trackers WHERE user_id = ?").bind(auth.user.id),
+      env.DB.prepare("DELETE FROM wallets WHERE user_id = ?").bind(auth.user.id),
       env.DB.prepare("DELETE FROM plans WHERE user_id = ?").bind(auth.user.id),
       env.DB.prepare("DELETE FROM budgets WHERE user_id = ?").bind(auth.user.id)
     ]);

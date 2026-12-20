@@ -51,3 +51,11 @@ export function validTransaction(data) {
   if (!title || notes === null || cents === null || !categorySet.includes(data.category) || !validDate(data.date)) return null;
   return { title, amountCents: cents, type: data.type, category: data.category, date: data.date, notes };
 }
+
+export async function ledgerFields(db,owner,data) {
+  const {wallet="",payment="",clock=""}=data;
+  if(!["","Cash","UPI","UPI · PhonePe","UPI · Google Pay","UPI · Paytm","UPI · BHIM","Debit card","Credit card","Bank transfer","Other"].includes(payment)
+    || typeof clock!=="string" || (clock && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock))
+    || typeof wallet!=="string" || (wallet && !await db.prepare("SELECT id FROM wallets WHERE user_id=? AND id=?").bind(owner,wallet).first())) return null;
+  return {wallet,payment,clock};
+}
