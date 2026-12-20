@@ -46,7 +46,7 @@ export async function onRequestPost({ request, env }) {
       const today = new Date().toISOString().slice(0, 10);
       const more = await postDue(db, owner, today);
       const { results } = await db.prepare(`SELECT id,kind,title,amount_cents/100.0 AS amount,
-        saved_cents/100.0 AS saved,category,next_date AS due,paused,priority,target_day AS target,contribution/100.0 AS monthly FROM plans WHERE user_id=? ORDER BY next_date,title`).bind(owner).all();
+        saved_cents/100.0 AS saved,category,start_date AS start,next_date AS due,paused,priority,target_day AS target,contribution/100.0 AS monthly FROM plans WHERE user_id=? ORDER BY next_date,title`).bind(owner).all();
       return json({ plans: results, more });
     }
     if (["pause","resume","pay"].includes(data.action) && typeof data.id==="string") {

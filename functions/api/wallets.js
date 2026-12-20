@@ -30,7 +30,7 @@ export async function onRequest({request,env}) {
   const list=async sql=>(await query(sql)).all();
   const [wallets,transfers,history,trackers]=await Promise.all([
     list("SELECT id,name,kind,opening,color,archived FROM wallets WHERE user_id=? ORDER BY rowid"),
-    list("SELECT source,destination,cents,day FROM transfers WHERE user_id=? ORDER BY day DESC"),
+    list("SELECT id,source,destination,cents,day FROM transfers WHERE user_id=? ORDER BY day DESC"),
     list("SELECT goal,delta,recorded FROM goal_history WHERE user_id=? ORDER BY rowid DESC"),
     list("SELECT id,title,kind,details,revision FROM trackers WHERE user_id=? ORDER BY rowid DESC")
   ]);

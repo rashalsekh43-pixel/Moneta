@@ -1,3 +1,4 @@
+import {consume} from "../../_lib/factor.js";
 import { verifyPassword, secureToken, sha256 } from "../../_lib/auth.js";
 import { checkMutation, cookieHeader, fail, json, readJson } from "../../_lib/http.js";
 import { email } from "../../_lib/validation.js";
@@ -22,7 +23,7 @@ export async function onRequestPost({ request, env }) {
   if (error) return error;
   const normalizedEmail = email(data.email);
   if (!normalizedEmail || typeof data.password !== "string" || data.password.length > 128) {
-    return fail("Email or password is incorrect.", 401);
+    return fail("Email, password or authenticator code is incorrect.", 401);
   }
 
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -43,7 +44,9 @@ export async function onRequestPost({ request, env }) {
       .bind(normalizedEmail).first();
     const salt = user ? user.password_salt : "v2:00000000000000000000000000000000";
     const matches = await verifyPassword(data.password, salt, user?.password_hash || "0".repeat(64));
-    if (!user || !matches) {
+    const factor=matches&&user?await env.DB.prepare("SELECT * FROM authenticators WHERE user_id=?").bind(user.id).first():null;
+    if(factor&&!data.code)return fail("Enter a fresh authenticator code or recovery code.",403);
+    if (!user || !matches || (factor&&!await consume(env,factor,data.code))) {
       const [emailAttempts, ipAttempts] = await Promise.all([
         incrementAttempt(env, emailKey, now),
         incrementAttempt(env, ipKey, now)
@@ -51,7 +54,7 @@ export async function onRequestPost({ request, env }) {
       if (emailAttempts > MAX_ATTEMPTS || ipAttempts > MAX_ATTEMPTS) {
         return fail("Too many sign-in attempts. Try again in 15 minutes.", 429);
       }
-      return fail("Email or password is incorrect.", 401);
+      return fail("Email, password or authenticator code is incorrect.", 401);
     }
 
     const token = secureToken();
@@ -62,8 +65,8 @@ export async function onRequestPost({ request, env }) {
       env.DB.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").bind(emailKey),
       env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(now),
       // A concurrent password change must also invalidate in-flight sign-ins.
-      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT ?, id, ?, ? FROM users WHERE id=? AND password_hash=? AND email=?")
-        .bind(tokenHash, now + expiresIn, now, user.id, user.password_hash, normalizedEmail)
+      env.DB.prepare("INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT ?, id, ?, ? FROM users WHERE id=? AND password_hash=? AND email=? AND COALESCE((SELECT sealed FROM authenticators WHERE user_id=users.id),'')=?")
+        .bind(tokenHash, now + expiresIn, now, user.id, user.password_hash, normalizedEmail,factor?.sealed||"")
     ]);
     if (!writes[2].meta.changes) return fail("Account changed. Please sign in again.", 401);
     return json({

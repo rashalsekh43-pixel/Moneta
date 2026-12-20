@@ -2,27 +2,7 @@ import {authenticate} from "../_lib/auth.js";
 import {checkMutation,fail,json,readJson} from "../_lib/http.js";
 import {text,validDate} from "../_lib/validation.js";
 
-const positive=n=>Number.isSafeInteger(n)&&n>0&&n<=1e12;
-function valid(kind,d){
-  if(!d || typeof d!=="object" || !validDate(d.start)) return false;
-  switch(kind){
-    case "loan":
-      return ["lent","borrowed"].includes(d.direction) && positive(d.cents) && (!d.due||validDate(d.due))
-        && typeof d.notes==="string" && d.notes.length<=180 && Array.isArray(d.payments)
-        && d.payments.every(p=>positive(p?.cents)&&validDate(p.day)) && d.payments.reduce((n,p)=>n+p.cents,0)<=d.cents;
-    case "limit":
-      return positive(d.cents)&&validDate(d.end)&&d.start<=d.end;
-    case "challenge":
-      return positive(d.days)&&d.days<=366&&typeof d.goal==="string"&&d.goal.length<=100&&Array.isArray(d.checks)
-        && d.checks.every(validDate)&&new Set(d.checks).size===d.checks.length;
-    case "group":
-      return Array.isArray(d.members)&&d.members.length>=2&&d.members.length<=30&&d.members.every(m=>text(m,40))
-        && Array.isArray(d.entries)&&d.entries.every(e=>text(e?.title,70)&&validDate(e.day)&&positive(e.cents)
-          && Number.isInteger(e.payer)&&e.payer>=0&&e.payer<d.members.length&&Array.isArray(e.shares)
-          && e.shares.length===d.members.length&&e.shares.every(v=>v===0||positive(v))&&e.shares.reduce((a,b)=>a+b,0)===e.cents);
-  }
-  return false;
-}
+import {positive,valid} from "../_lib/records.js";
 export async function onRequestPost({request,env}){
   const denied=checkMutation(request);
   if(denied) return denied;
