@@ -3,7 +3,8 @@ const dbRequest=req=>new Promise((resolve,reject)=>{
   req.onerror=()=>reject(req.error);
 });
 async function receiptStore(action,id,value){
-  if(!currentUser||isGuest) return;
+  if(isGuest) return deviceReceipt(action,id,value);
+  if(!currentUser) return;
   const owner=currentUser.id;
   const req=indexedDB.open("moneta-receipts",1);
   req.onupgradeneeded=()=>req.result.createObjectStore("images");
@@ -39,7 +40,7 @@ function showPhoto(blob){
 }
 function prepareReceipt(item){
   $("#receipt").open=false;$("#scan-status").textContent="";showPhoto(null);
-  if(item?.id && !isGuest) receiptStore("load",item.id).then(blob=>{
+  if(item?.id) receiptStore("load",item.id).then(blob=>{
     if(blob && $("#transaction-id").value===item.id && !$("#photo").files.length){
       showPhoto(blob);$("#receipt").open=true;
     }
@@ -148,15 +149,13 @@ function setupLanguage(){
   for(const select of $$("[data-language]")){
     select.value=language;
     select.onchange=()=>{
-      if(isGuest && !confirm("Changing language reloads the app and ends this guest session. Continue?")){
-        select.value=language;return;
-      }
+      if(demoMode){select.value=language;return;}
       localStorage.setItem("language",select.value);
       location.reload();
     };
   }
 }
-let demoMode=false,guestBackup=null,lastBalance=null,animation,animationOwner;
+let demoMode=false,lastBalance=null,animation,animationOwner;
 function animateBalance(value){
   cancelAnimationFrame(animation);
   const display=$("#total-balance");
@@ -181,7 +180,7 @@ function onboarding(){
   let step=0;
   const steps=$$("section",form);
   form.reset();
-  form.elements.language.value=language;
+  form.elements.language.value=language;form.elements.currency.value=state.currency;form.elements.nickname.value=state.name||"";
   function finish(){
     dialog.close();
     if(language!==localStorage.getItem("language")&&localStorage.getItem("language")) location.reload();
@@ -189,7 +188,7 @@ function onboarding(){
   function show(){
     steps.forEach((el,i)=>el.hidden=i!==step);
     $("#step-count").textContent="Step "+(step+1)+" of "+steps.length;
-    $("#continue-setup").textContent=step===5?"Enter dashboard":"Continue";
+    $("#continue-setup").textContent=translate(step===0?"Get started":step===5?"Enter dashboard":"Continue");
   }
   $("#skip-setup").onclick=finish;
   form.onsubmit=async e=>{
@@ -198,19 +197,18 @@ function onboarding(){
     $("#continue-setup").disabled=true;
     $("output",form).textContent="";
     try{
-      if(step===1){
+      if(step===1){state.name=data.nickname.trim();profileView();}
+      if(step===2){
         state.currency=data.currency;await saveSettings();localStorage.setItem("language",data.language);
       }
-      if(step===2 && data.opening) await walletAction({action:"create",name:"Opening account",kind:"Bank",color:"#10594d",opening:Number(data.opening)});
-      if(step===3 && data.budget){
+      if(step===3 && data.opening) await walletAction({action:"create",name:"Opening account",kind:"Bank",color:"#10594d",opening:Number(data.opening)});
+      if(step===4 && data.budget){
         const monthly=Number(data.budget);
-        await api("/api/budgets",{method:"POST",body:{month:currentMonth,monthly,categories:{}}});
-        state.budgetsByMonth[currentMonth]={monthly,categories:{}};
+        if(budgetsFor(currentMonth).monthly&&!confirm("Replace this month’s spending limit?"))return;
+        state.budgetsByMonth[currentMonth]={monthly,categories:budgetsFor(currentMonth).categories};
       }
-      if(step===4 && (data.goal||data.target)){
-        await api("/api/plans",{method:"POST",body:{action:"create",kind:"goal",title:data.goal,amount:Number(data.target)}});
-        await syncPlans();
-      }
+      if(step===5 && (data.goal||data.target)) localPlan({action:"create",kind:"goal",title:data.goal,amount:Number(data.target)});
+      await persistLocal();
       renderAll();
       if(++step===steps.length) return finish();
       show();
@@ -218,12 +216,6 @@ function onboarding(){
     finally{$("#continue-setup").disabled=false;}
   };
   show();dialog.showModal();
-}
-function offerGuestImport(){
-  if(!guestBackup) return;
-  const file=guestBackup;
-  guestBackup=null;
-  importJsonFile(file);
 }
 function setupFlow(){
   $("#select-all").onchange=e=>{
@@ -235,23 +227,18 @@ function setupFlow(){
     $("#select-all").checked=!$(".selection:not(:checked)");
   };
   $("#selected-csv").onclick=()=>exportCsv(new Set($$(".selection:checked").map(el=>el.value)));
-  $("#migrate").onclick=()=>{
-    if(!isGuest||demoMode) return;
-    requestConfirmation("Move transactions to Main and restore monthly budgets and preferences after signing in? Wallets, transfers and money tools are excluded. Export a backup before leaving if you need these records.","Sign in",()=>{
-      guestBackup=new Blob([JSON.stringify(state)],{type:"application/json"});
-      exitGuestMode();
-    });
-  };
-  $("#demo").onclick=()=>{
-    guestBackup=null;
-    showGuestApp();demoMode=true;
-    $("#migrate").hidden=true;
-    $("#guest-notice strong").textContent="Demo · sample data";
+  $("#demo").onclick=guard(async()=>{
+    await localWrites;
+    $("#onboarding").close();
+    demoMode=true;lastBalance=null;books=emptyBooks();plans=[];
+    state=blankDevice();
+    document.body.classList.add("sample");
+    setPage("dashboard");profileView();
     const today=Finance.day();
     state.transactions=[
       ["Freelance design",28000,"Freelancing","income"],["Market",750,"Food"],["Metro",120,"Transportation"],["Books",900,"Education"],["Internet",649,"Bills & Utilities"]
     ].map(([title,amount,category,type="expense"],i)=>({title,amount,category,type,date:shiftDay(today,-i),id:crypto.randomUUID(),notes:"Demo",wallet:"",payment:"UPI"}));
     state.budgetsByMonth[currentMonth]={monthly:12000,categories:{Food:3500}};
     renderAll();
-  };
+  });
 }

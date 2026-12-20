@@ -92,6 +92,7 @@
   }
 
   async function api(path, options = {}) {
+    if(isGuest && options.auth!==false) throw Error("This action requires a cloud profile.");
     const requestOptions = {
       method: options.method || "GET",
       credentials: "same-origin",
@@ -135,7 +136,7 @@
   }
 
   function saveSettings() {
-    if (isGuest) return Promise.resolve();
+    if (isGuest) return persistLocal();
     const write = settingsWriteQueue.catch(() => {}).then(() => api("/api/settings", {
       method: "PUT",
       body: { currency: state.currency, theme: state.theme }
@@ -145,6 +146,7 @@
   }
 
   function handleSessionExpired() {
+    localStorage.setItem("cloud-closed","yes");
     currentUser = null;
     $("#app-shell").hidden = true;
     location.reload();
@@ -176,6 +178,7 @@
       api("/api/budgets"),
       api("/api/settings")
     ]);
+    lastSync=Date.now();
     state.transactions = transactionData.transactions;
     overlayPending();
     lastSync = Date.now();
@@ -190,7 +193,7 @@
     state.theme = settingData.settings.theme === "dark" ? "dark" : "light";
     showWorkspace(user);
     if (pending.length) synchronize();
-    offerGuestImport();
+
   }
 
   function showWorkspace(user) {
@@ -199,9 +202,9 @@
     $("#sidebar-user-email").textContent = user.email;
     $("#profile-name").value = user.fullName;
     $("#profile-email").value = user.email;
-    $("#guest-notice").hidden = true;
+
     $("#logout-button").innerHTML = `${icon("log-out")}<span>Sign out</span>`;
-    $("#auth-screen").hidden = true;
+    profileView();
     $("#app-shell").hidden = false;
     setTheme(state.theme, false);
     updateCurrencyControls();
@@ -209,56 +212,6 @@
     refreshIcons();
   }
 
-  function showGuestApp() {
-    demoMode=false; lastBalance=null;
-    $("#migrate").hidden=false;
-    $("#guest-notice strong").textContent="Guest mode";
-    currentUser = null;
-    $("#messages").replaceChildren();$("#ai-consent").checked=false;
-    guestBackup=null;
-    isGuest = true;
-    books = emptyBooks();
-    plans = [];
-    pending = [];
-    enhanced = true;
-    document.body.classList.add("guest-mode");
-    state = { transactions: [], budgetsByMonth: {}, currency: "INR", theme: "light" };
-    dashboardMonth = currentMonth;
-    reportMonth = currentMonth;
-    $("#sidebar-user-name").textContent = "Guest";
-    $("#sidebar-user-email").textContent = "Temporary session";
-    $("#logout-button").innerHTML = `${icon("log-out")}<span>Exit guest</span>`;
-    $("#guest-notice").hidden = false;
-    $("#auth-screen").hidden = true;
-    $("#app-shell").hidden = false;
-    setPage("dashboard");
-    setTheme("light", false);
-    updateCurrencyControls();
-    renderAll();
-    refreshIcons();
-  }
-
-  function exitGuestMode() {
-    isGuest = false;
-    books=emptyBooks();
-    plans=[];
-    demoMode=false; lastBalance=null;
-    $("#messages").replaceChildren();
-    document.body.classList.remove("guest-mode");
-    currentUser = null;
-    state = { transactions: [], budgetsByMonth: {}, currency: "INR", theme: "light" };
-    dashboardMonth = currentMonth;
-    reportMonth = currentMonth;
-    $("#guest-notice").hidden = true;
-    $("#app-shell").hidden = true;
-    $("#auth-screen").hidden = false;
-    $("#logout-button").innerHTML = `${icon("log-out")}<span>Sign out</span>`;
-    setTheme("light", false);
-    setPage("dashboard");
-    setAuthView("login");
-    renderAll();
-    refreshIcons();
-  }
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -367,7 +320,7 @@
     const requestedTheme = state.theme;
     document.body.classList.toggle("dark", state.theme === "dark");
     $$(".theme-icon").forEach((el) => { el.setAttribute("data-lucide", state.theme === "dark" ? "sun" : "moon"); });
-    if (save && currentUser) {
+    if (save && (currentUser||isGuest)) {
       saveSettings()
         .catch((error) => {
           if (currentUser && state.theme === requestedTheme) {
@@ -420,7 +373,8 @@
     month.value = currentMonth;
     month.onchange = () => {
       if (!isValidMonthKey(month.value)) month.value = currentMonth;
-      renderEstimate();
+      renderInsights();
+    renderEstimate();
     };
     $("#purchase").oninput = $("#buy-date").oninput = renderEstimate;
     $("#adjust-budget").addEventListener("click", () => {
@@ -435,7 +389,7 @@
     }
     function welcome() {
       log.innerHTML = `<div class="chat-welcome">${icon("sparkles")}<h2>What’s on your mind?</h2>
-        <p>${isGuest ? "Ask for local calculations. Guest conversations are temporary." : "Ask about your budget, savings or spending for the selected month."}</p></div>`;
+        <p>${isGuest ? "Ask for local calculations. Local conversations are temporary." : "Ask about your budget, savings or spending for the selected month."}</p></div>`;
       refreshIcons();
       $("#remove-thread").hidden = !threads.value;
     }
@@ -529,7 +483,8 @@
       field.focus();
     };
     return () => {
-      renderEstimate();
+      renderInsights();
+    renderEstimate();
       if (!log.childElementCount || $(".chat-welcome",log)) welcome();
       if (isGuest) { lock(false); $("#threads").disabled=true; $("#ai-consent").checked=false; }
       else {
@@ -589,8 +544,8 @@
     $$(".page-section").forEach((section) => section.classList.toggle("active", section.id === `page-${pageName}`));
     $$(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.nav === pageName));
     $$(".dock button").forEach(el=>el.classList.toggle("active",el.dataset.nav===name));
-    const crumbs = { tools:"Money tools", wallets:"Accounts", ai: "AI Assistant", dashboard: "Overview", transactions: "Transactions", budgets: "Budgets", reports: "Reports", plans: "Goals & bills", settings: "Settings" };
-    $("#page-crumb").textContent = crumbs[pageName] || "Overview";
+    const crumbs = { tools:"Money tools", wallets:"Accounts", ai: "AI Assistant", dashboard: "Overview", transactions: "Transactions", budgets: "Budgets", reports: "Reports", plans: "Goals & bills", settings: "Profile" };
+    $("#page-crumb").textContent = translate(crumbs[pageName] || "Overview");
     $("#sidebar").classList.remove("open");
     $("#mobile-backdrop").classList.remove("open");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -621,13 +576,6 @@
   }
 
   function renderPlans() {
-    $("#plan-status").hidden = isGuest;
-    $("#page-plans .plan-grid").hidden = isGuest;
-    if (isGuest) {
-      $("#plan-status").hidden = false;
-      $("#plan-status").textContent = "Sign in to save goals and schedule monthly expenses.";
-      return;
-    }
     const cost=sum(plans.filter(p=>p.kind==="bill"&&!p.paused));
     $("#bill-totals").innerHTML=line("Monthly",formatMoney(cost))+line("Annual at current rates",formatMoney(cost*12))+"<small>Stopping tracking does not cancel your subscription with the provider.</small>";
     for (const kind of ["goal", "bill"]) {
@@ -656,6 +604,7 @@
     if (button) button.disabled = true;
     try {
       if (pending.length || syncing) throw Error("Sync your pending transactions first.");
+      if(isGuest){ localPlan(body); await persistLocal(); form?.reset(); renderAll(); return; }
       await api("/api/plans", { method: "POST", body });
       if(enhanced) books = await api("/api/wallets");
       form?.reset();
@@ -860,7 +809,7 @@
   function updateCharts() {
     if (!$("#overview-chart")) return;
     const {labels,income,expenses,activeDays} = cashFlow();
-    drawChart("overview", "overview-chart", "line", {
+    drawChart("overview", "overview-chart", layoutPrefs().chart, {
       labels, datasets: [
         { label: "Income", data: income, borderColor: "#20a879", backgroundColor: "rgba(32,168,121,.08)", pointRadius: 0, pointHoverRadius: 4, fill: true, tension: .38, borderWidth: 2 },
         { label: "Expenses", data: expenses, borderColor: "#e77869", backgroundColor: "rgba(231,120,105,.07)", pointRadius: 0, pointHoverRadius: 4, fill: true, tension: .38, borderWidth: 2 }
@@ -1169,148 +1118,6 @@
     downloadFile(`moneta-transactions-${currentMonth}.csv`, csv, "text/csv;charset=utf-8");
   }
 
-  function exportJson() {
-    const backup = {
-      app: "mtrx",
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      transactions: state.transactions,
-      accounts: books, plans,
-      budgetsByMonth: state.budgetsByMonth,
-      budgets: budgetsFor(currentMonth),
-      currency: state.currency,
-      theme: state.theme
-    };
-    downloadFile(`moneta-backup-${currentMonth}.json`, JSON.stringify(backup, null, 2), "application/json");
-  }
-
-  function importJsonFile(file) {
-    if (!file) return;
-    if (demoMode) return toast("Leave the sample workspace before importing.","error");
-    if (file.size > 5_000_000) {
-      toast("Backup file must be smaller than 5 MB.", "error");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      let backup;
-      try {
-        backup = JSON.parse(String(reader.result));
-      } catch (error) {
-        console.error("Invalid JSON backup:", error);
-        toast("That file is not valid JSON.", "error");
-        return;
-      }
-      if (!backup || !Array.isArray(backup.transactions)) {
-        toast("This file is not a valid Moneta backup.", "error");
-        return;
-      }
-      const transactionsValid = backup.transactions.length <= 5000 && backup.transactions.every(isValidTransaction);
-      if (!transactionsValid) {
-        toast("The backup contains invalid transactions or exceeds the 5,000 transaction import limit.", "error");
-        return;
-      }
-      const importTransactions = dedupeTransactions(backup.transactions);
-      const duplicateCount = backup.transactions.length - importTransactions.length;
-      const budgetsByMonth = backup.budgetsByMonth && typeof backup.budgetsByMonth === "object"
-        ? backup.budgetsByMonth
-        : backup.budgets && typeof backup.budgets === "object"
-          ? { [currentMonth]: backup.budgets }
-          : {};
-      if (Object.keys(budgetsByMonth).length > 120 || Object.entries(budgetsByMonth).some(([month, budget]) => !isValidMonthKey(month) || !isValidBackupBudget(budget))) {
-        toast("The backup contains invalid budget months.", "error");
-        return;
-      }
-      const guestImport = isGuest;
-      requestConfirmation(
-        guestImport
-          ? `Transactions will be added to this temporary guest session, and matching budgets and preferences will be replaced. Nothing will be saved after you leave.${duplicateCount ? ` ${duplicateCount} duplicate transaction(s) will be ignored.` : ""}`
-          : `Transactions will be added to your account. Budgets for matching months and your currency/theme settings will be updated. Existing transactions will not be removed.${duplicateCount ? ` ${duplicateCount} duplicate transaction(s) will be ignored.` : ""}`,
-        "Import backup",
-        async () => {
-        try {
-          if (guestImport) {
-            state.transactions.push(...importTransactions.map((item) => ({
-              ...item,
-              id: window.crypto && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-            })));
-            Object.entries(budgetsByMonth).forEach(([month, budget]) => {
-              const categories = budget && budget.categories && typeof budget.categories === "object"
-                ? Object.fromEntries(Object.entries(budget.categories).filter(([category, amount]) => EXPENSE_CATEGORIES.includes(category) && Number.isFinite(Number(amount)) && Number(amount) > 0))
-                : {};
-              state.budgetsByMonth[month] = { monthly: validNonNegative(budget && budget.monthly), categories };
-            });
-            state.currency = CURRENCIES[backup.currency] ? backup.currency : state.currency;
-            state.theme = backup.theme === "dark" ? "dark" : "light";
-            setTheme(state.theme, false);
-            updateCurrencyControls();
-            renderAll();
-            toast("Backup loaded for this temporary session only.");
-            return;
-          }
-          for (const item of importTransactions) {
-            const { title, amount, type, category, date, notes = "" } = item;
-            await api("/api/transactions", { method: "POST", body: { title, amount, type, category, date, notes } });
-          }
-          for (const [month, budget] of Object.entries(budgetsByMonth)) {
-            const monthly = validNonNegative(budget && budget.monthly);
-            const categories = budget && budget.categories && typeof budget.categories === "object"
-              ? Object.fromEntries(Object.entries(budget.categories).filter(([category, amount]) => EXPENSE_CATEGORIES.includes(category) && Number.isFinite(Number(amount)) && Number(amount) > 0))
-              : {};
-            await api("/api/budgets", { method: "POST", body: { month, monthly, categories } });
-          }
-          const currency = CURRENCIES[backup.currency] ? backup.currency : state.currency;
-          const theme = backup.theme === "dark" ? "dark" : "light";
-          await api("/api/settings", { method: "PUT", body: { currency, theme } });
-          const [transactionData, budgetData] = await Promise.all([api("/api/transactions"), api("/api/budgets")]);
-          state.transactions = transactionData.transactions;
-    overlayPending();
-    lastSync = Date.now();
-          state.budgetsByMonth = {};
-          budgetData.budgets.forEach((item) => {
-            const monthBudgets = state.budgetsByMonth[item.month] || { monthly: 0, categories: {} };
-            if (item.category) monthBudgets.categories[item.category] = item.amount;
-            else monthBudgets.monthly = item.amount;
-            state.budgetsByMonth[item.month] = monthBudgets;
-          });
-          state.currency = currency;
-          state.theme = theme;
-          setTheme(theme, false);
-          updateCurrencyControls();
-          renderAll();
-          toast("Backup imported. Transactions were added without removing existing records.");
-        } catch (error) {
-          if (guestImport) {
-            toast(`Backup import stopped: ${error.message}`, "error");
-            return;
-          }
-          try {
-            const [transactionData, budgetData] = await Promise.all([api("/api/transactions"), api("/api/budgets")]);
-            state.transactions = transactionData.transactions;
-    overlayPending();
-    lastSync = Date.now();
-            state.budgetsByMonth = {};
-            budgetData.budgets.forEach((item) => {
-              const monthBudgets = state.budgetsByMonth[item.month] || { monthly: 0, categories: {} };
-              if (item.category) monthBudgets.categories[item.category] = item.amount;
-              else monthBudgets.monthly = item.amount;
-              state.budgetsByMonth[item.month] = monthBudgets;
-            });
-            renderAll();
-          } catch (refreshError) {
-            console.error("Could not refresh data after a partial import.");
-          }
-          toast(`Backup import stopped: ${error.message}`, "error");
-        }
-      });
-    };
-    reader.onerror = () => {
-      console.error("Could not read selected backup file:", reader.error);
-      toast("Could not read that file.", "error");
-    };
-    reader.readAsText(file);
-  }
-
   function clearFilters() {
     $("#transaction-search").value = "";
     $("#type-filter").value = "all";
@@ -1323,6 +1130,7 @@
 
   function renderAll() {
     cacheWorkspace().catch(e=>toast(e.message,"error"));
+    renderInsights();
     renderEstimate();
     renderPlans();
     renderDashboard();
@@ -1334,7 +1142,7 @@
 
   function attachEvents() {
     $$("[data-auth-view]").forEach((button) => button.addEventListener("click", () => setAuthView(button.dataset.authView)));
-    $("#guest-mode-button").addEventListener("click", showGuestApp);
+    setupDevice();
     $("#login-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       $("#login-error").textContent = "";
@@ -1343,12 +1151,13 @@
         const result = await api("/api/auth/login", {
           method: "POST",
           auth: false,
-          body: { email: $("#login-email").value, password: $("#login-password").value, rememberMe: $("#remember-me").checked }
+          body: { code:$("#login-code").value.trim(),email: $("#login-email").value, password: $("#login-password").value, rememberMe: $("#remember-me").checked }
         });
         $("#login-form").reset();
-        await showAuthenticatedApp(result.user);
+        await enterCloud(result.user);
       } catch (error) {
         currentUser = null;
+        if(error.status===403)$("#optional-code").open=true;
         $("#login-error").textContent = error.message;
       } finally {
         authBusy(false);
@@ -1373,10 +1182,10 @@
             confirmPassword: $("#register-confirm").value
           }
         });
-        const importing=Boolean(guestBackup);
+
         $("#register-form").reset();
-        await showAuthenticatedApp(result.user);
-        if(!importing && enhanced) onboarding();
+        await enterCloud(result.user);
+
       } catch (error) {
         currentUser = null;
         $("#register-error").textContent = error.message;
@@ -1385,11 +1194,6 @@
       }
     });
     $("#logout-button").addEventListener("click", async () => {
-      if (isGuest) {
-        exitGuestMode();
-        toast("Guest session ended. Changes were not saved.");
-        return;
-      }
       try {
         await signOut(false);
         location.reload();
@@ -1460,15 +1264,15 @@
     $("#settings-currency").addEventListener("change", (event) => changeCurrency(event.target.value));
     $("#theme-toggle").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
     $("#settings-theme").addEventListener("click", () => setTheme(state.theme === "dark" ? "light" : "dark"));
-    $("#export-json").addEventListener("click", exportJson);
+    $("#export-json").addEventListener("click", guard(exportJson));
     $("#import-json").addEventListener("click", () => $("#import-file").click());
     $("#import-file").addEventListener("change", (event) => {
-      importJsonFile(event.target.files[0]);
+      importJsonFile(event.target.files[0]).catch(e=>toast(e.message,"error"));
       event.target.value = "";
     });
     $("#clear-data").addEventListener("click", () => requestConfirmation(
       isGuest
-        ? "Clear all transactions, wallets, transfers, budgets and plans from this temporary guest session? This cannot be undone."
+        ? "Clear all transactions, wallets, transfers, budgets and plans from this device? This cannot be undone."
         : "This permanently removes all transactions, wallets, transfers, budgets and plans in your account. Your account and preferences will remain.",
       "Clear financial data",
       async () => {
@@ -1539,7 +1343,7 @@
         $("#email-password").value="";
         $("#sidebar-user-name").textContent = currentUser.fullName;
         $("#sidebar-user-email").textContent = currentUser.email;
-        toast("Profile updated.");
+        profileView();sessionInfo().catch(()=>{});toast("Profile updated.");
       } catch (error) {
         $("#profile-error").textContent = error.message;
       }
@@ -1581,7 +1385,7 @@
       }
       try {
         await api("/api/account", { method: "DELETE", body: { password: $("#delete-account-password").value } });
-        await clearCache();
+        await exitCloud();
         location.reload();
       } catch (error) {
         $("#delete-account-error").textContent = error.message;
@@ -1616,27 +1420,10 @@
     $("#dashboard-month").value = dashboardMonth;
     $("#report-month").value = reportMonth;
     refreshIcons();
-    try {
-      await initializeNative();
-      const { user } = await api("/api/auth/me", { auth: false });
-      await showAuthenticatedApp(user);
-    } catch (error) {
-      if ((!error.status || error.status>=500) && await openOffline()) return;
-      currentUser = null;
-      if (error.status === 401 && /expired|changed/i.test(error.message)) {
-        $("#login-error").textContent = "Your session changed or expired. Please sign in again.";
-      }
-      if (error.status !== 401) {
-        $("#login-error").textContent = error.message;
-        toast(error.message, "error");
-      }
-      $("#auth-screen").hidden = false;
-      $("#app-shell").hidden = true;
-      setTheme("light", false);
-    } finally {
-      authBusy(false);
-    }
+    await initializeNative();
+    await startup();
+    authBusy(false);
   }
 
-  initialize();
+  initialize().catch(startupFailure);
 })();

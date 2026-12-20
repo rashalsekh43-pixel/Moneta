@@ -12,7 +12,7 @@ const guard = fn => async event => {
 
 function renderHero(rows) {
   const hour=new Date().getHours();
-  const first=currentUser?.fullName?.trim().split(/\s+/)[0];
+  const first=(currentUser?.fullName||state.name)?.trim().split(/\s+/)[0];
   $("#dashboard-title").textContent=translate("Good "+(hour<12?"morning":hour<17?"afternoon":"evening"))+(first?", "+first:"");
   const prior=scoped(getMonthTransactions(previousMonths(dashboardMonth,2)[0]));
   const diff=(Finance.net(rows)-Finance.net(prior))/100;
@@ -83,6 +83,7 @@ function renderBooks(){
 }
 async function walletAction(d){
   if(d.action==="transfer" && d.source===d.destination) throw Error("Choose two different accounts.");
+  if(isGuest && d.action==="create" && books.wallets.some(w=>w.name===d.name)) throw Error("Choose a different account name.");
   if(!isGuest) books=await api("/api/wallets",{method:"POST",body:d});
   else if(d.action==="create") books.wallets.push({...d,id:crypto.randomUUID(),opening:Math.round(d.opening*100)});
   else if(d.action==="archive"){
@@ -155,7 +156,7 @@ function drawStory(){
   function label(text,y,size,color="#fff"){
     ctx.fillStyle=color;ctx.font="700 "+size+"px Manrope, sans-serif";ctx.fillText(text,54,y,610);
   }
-  label("Moneta  /  "+period,98,32,"#bef264");
+  ctx.drawImage($(".brand img"),0,350,1254,550,54,34,180,79);label(period,156,26,"#bef264");
   label("Wrapped",235,96);
   const top=EXPENSE_CATEGORIES.map(c=>[c,sum(expenses.filter(t=>t.category===c))]).sort((a,b)=>b[1]-a[1])[0];
   const dates=[...new Set(expenses.map(t=>t.date))].sort((a,b)=>sum(expenses.filter(t=>t.date===b))-sum(expenses.filter(t=>t.date===a)));
@@ -172,6 +173,7 @@ function drawStory(){
 
 let cached, cacheWrites=Promise.resolve();
 async function cacheWorkspace(){
+  if(isGuest) return persistLocal();
   $("#sync-status").textContent=pending.length+" pending · "+(lastSync?"Last fetched "+new Date(lastSync).toLocaleString():"No sync yet");
   if(!native || !currentUser || isGuest || !enhanced) return;
   const value=JSON.stringify({state,user:currentUser,books,plans,pending,lastSync});
@@ -236,9 +238,11 @@ async function writeEntry(row,method){
     try { await cacheWorkspace(); } catch(e){pending=before;state.transactions=oldRows;throw e;}
     if(navigator.onLine) synchronize();
   } else {
+    const previous=state.transactions;
     const result=isGuest?row:await pushEntry(row,method);
     state.transactions=state.transactions.filter(t=>t.id!==row.id);
     if(method!=="DELETE") state.transactions.unshift(result);
+    if(isGuest) try{await persistLocal();}catch(e){state.transactions=previous;throw e;}
     return result;
   }
 }
@@ -282,11 +286,16 @@ async function synchronize(){
 async function signOut(all){
   if(pending.length || syncing) throw Error("Finish syncing before signing out.");
   await api("/api/auth/logout"+(all?"?all=1":""),{method:"POST",body:{}});
-  await clearCache();
+  await exitCloud();
+}
+async function exitCloud(){
+  localStorage.setItem("cloud-closed","yes");
+  $("#app-shell").hidden=true;
+  try{await clearCache();}finally{location.reload();}
 }
 const sources={"com.phonepe.app":"PhonePe","com.google.android.apps.nbu.paisa.user":"Google Pay","net.one97.paytm":"Paytm","in.org.npci.upiapp":"BHIM","com.sbi.lotusintouch":"SBI","com.snapwork.hdfc":"HDFC","com.csam.icici.bank.imobile":"ICICI"};
 async function reviewInbox(dismiss){
-  if(!native || !currentUser) return;
+  if(!native || demoMode || (!currentUser&&!isGuest)) return;
   const {items,apps}=await native.Vault.inbox({dismiss});
   const root=$("#detections");
   root.replaceChildren();
@@ -340,9 +349,9 @@ async function initializeNative(){
   retry.onclick=()=>location.reload();document.body.append(retry);
   const locked=()=>localStorage.getItem("lock")==="on";
   if(locked()) await lockDevice();
-  cached=JSON.parse((await native.Vault.read()).value||"null");
+  if(!localStorage.getItem("cloud-closed"))cached=JSON.parse((await native.Vault.read()).value||"null");
   $("#native-settings").hidden=false;
-  $("#native-settings").classList.add("account-only");
+
   $("#native-settings").insertAdjacentHTML("beforeend",`<details><summary>Payment detection and review</summary>
     <p>Optional. Android grants broad notification access. Moneta reads only selected apps while enabled, ignores authentication messages and stores up to 100 parsed results locally. No raw text is uploaded. Formats vary and duplicates or reversals may be missed. Check your statement before saving. Disable here to clear results and revoke access in Android Settings.</p>
     <div id="detections"></div><button class="button button-secondary" id="allow">Allow selected apps and open settings</button>
@@ -353,6 +362,13 @@ async function initializeNative(){
     await native.Vault.configure({apps});
   });
   $("#disable").onclick=guard(async()=>{await native.Vault.configure({apps:[]});await reviewInbox();});
+  $("#check-update").onclick=guard(async()=>{
+    const r=await api("/api/android",{auth:false});
+    const installed=(await native.App.getInfo()).version;
+    if(!r.available)return toast("Android release coming soon");
+    if(r.version.slice(9).localeCompare(installed,undefined,{numeric:true})<=0)return toast("No newer release available.");
+    if(confirm("Open the download page for "+r.version+"?"))window.open(window.monetaOrigin+"/download","_system");
+  });
   $("#remind").onclick=guard(scheduleBills);
   $("#app-lock").textContent=locked()?"Disable device lock":"Lock on app background";
   $("#app-lock").onclick=guard(async()=>{
@@ -362,7 +378,7 @@ async function initializeNative(){
   });
   native.App.addListener("backButton",()=>{
     const modal=$(".modal-backdrop.open");
-    if($("#story").open) $("#story").close();
+    if($("dialog[open]")) $$("dialog[open]").at(-1).close();
     else if(modal) closeModal(modal);
     else if($("#sidebar").classList.contains("open")) $("#mobile-backdrop").click();
     else if(!$("#page-dashboard").classList.contains("active")) setPage("dashboard");
@@ -372,6 +388,7 @@ async function initializeNative(){
     if(!isActive && locked()) document.body.classList.add("locked");
     if(isActive){
       if(locked()) await lockDevice();
+      await handleWidget();
       await reviewInbox();
       if(pending.length) synchronize();
     }
@@ -464,7 +481,7 @@ function setupWorkspace(){
     const dx=e.changedTouches[0].clientX-touch.x,dy=e.changedTouches[0].clientY-touch.y;
     const row=e.target.closest("#transaction-table-body tr");
     if(row && Math.abs(dx)>90 && Math.abs(dy)<35) $(dx<0?"[data-delete]":"[data-edit]",row)?.click();
-    if(!touch.scroll && dy>120 && Math.abs(dx)<40 && $("#page-dashboard").classList.contains("active")) synchronize();
+    if(!touch.scroll && dy>120 && Math.abs(dx)<40 && $("#page-dashboard").classList.contains("active")) {if(isGuest)renderAll();else synchronize();}
     touch=null;
   },{passive:true});
 }
