@@ -1,24 +1,27 @@
-# Release checks
+# Moneta 1.1 release review
 
-## Local evidence
+The feature branch has a Cloudflare Pages preview. Production still uses the previous release. Use sample records on preview. Browser storage is origin-specific and preview accounts use a separate D1 database.
 
-- Built and verified Moneta 1.0 debug for com.moneta.expensetracker, minimum Android API 23 and target API 35. APK v1 and v2 verification passed. The verifier warns that some META-INF entries lack individual JAR signature coverage. APK v2 covers the package on Android 7 and later. Use private release signing and review these warnings before distribution.
-- Checked the packaged launch activity, Vault and PaymentListener classes, production endpoint, local web client and decompressed English OCR data. No emulator or physical Android installation test was performed.
-- The new wordmark was generated from the chat image because the original upload was unavailable as a file. Compare it with the original before publication.
+## Verified
 
-- Tested the Android queue logic with a simulated bridge, including offline edits and conflict retention. Checked split rounding and CSV quoting.
-- Built the same-origin web client and the Capacitor asset bundle.
-- Exercised registration, login, password changes, session isolation, duplicate transfers, concurrent monthly posting, stale transaction revisions, debt overpayments, goal history and account removal against local Pages and D1.
-- Tested upgrades from the original schema and single-use password resets against SQLite with a mocked mail provider.
-- Checked guest entry, duplicate transactions, manual accounts and transfers in Chromium at 360 and 1280 pixels. Ran a signed-in flow at 390 pixels with a synthetic English receipt, encrypted local attachment, equal split and account deletion.
+- Built the production web client and checked the bundled script syntax. This project uses JavaScript and has no configured TypeScript check.
+- All 16 Node tests passed with local Pages running. Coverage includes legacy authentication, ledger preservation during migration, account isolation, budget and bill behavior, transaction queue conflicts, repeated imports, rollback on foreign IDs, one-use recovery and authenticator replay rejection. Email delivery and release metadata were simulated.
+- Applied additive migration 0008 on local and preview D1. Preview foreign key checks returned no violations. Verified preview assets, database health, registration, session list, sign-out, sign-in, wallet, transaction, budget and goal creation. Removed the disposable account.
+- Chromium tests exercised startup without login, dismissible setup, persistent transaction edits, local-to-cloud confirmation, duplicate import, return to a separate local workspace, demo isolation and theme persistence. Checked dashboard widths of 320, 360, 390, 412, 768, 1024 and 1440 pixels. Verified English, Hindi and Bengali greetings. Public pages returned HTTP 200 and the unconfigured APK route returned HTTP 503.
+- Restored a version 3 backup with wallet, opening balance, transfer, transaction, receipt, goal history, bill, debt, group, challenge, limit and budget. Exported with a password, cleared records, restored, restarted Chromium and compared the records with the source.
+- Exercised bundled Android assets using a simulated offline bridge, including setup, saving, denied unlock and successful unlock. Checked the private debug package with apksigner and aapt. It uses com.moneta.expensetracker, API 23 minimum, target 35, v1 and v2 signatures. Some META-INF entries lack separate JAR protection. Review signing before publication.
 
-## Before public release
+## Before merging and publishing
 
-- Deploy and test the migrations on an isolated D1 preview with a representative backup. Compare totals and verify existing logins, plan dates, profile changes and export before switching production. The current ledger endpoint retains the original 10,000-row cap. Reconcile large ledgers before relying on balances.
-- Exercise the APK on a physical Android phone. Verify cookie persistence, sign-out, cold start offline, queued create/edit/delete, two-device conflicts, restart during sync, biometric fallback, keyboard, insets, back action, OCR, share sheet and reminder permission denial.
-- Use controlled test notifications from allowed and disallowed apps. Verify OTP filtering, failures, refunds, duplicate delivery, lock-screen privacy and disabling detection. Notification review is manual and cannot guarantee reconciliation.
-- Test delivery and expiry using a verified email sender. Review AI consent and retention in the deployed environment. Perform a security and accessibility review. Generate a signed release package with an owner-controlled key.
+1. Apply 0008_authenticator.sql on production D1 before deploying the new login handler. Verify a restorable backup, binding and pending migrations first. Never recreate the database.
+2. Configure a protected AUTHENTICATOR_KEY for two-factor enrollment. Set MAIL_FROM and RESEND_API_KEY for verification and recovery emails. Verify real delivery and expiry with the intended sender.
+3. Test an upgrade on physical Android hardware with the same signing identity. Check offline cold launch, reboot, splash timing, fingerprint and device PIN, keyboard, widget, insets, receipts, sharing, notification permissions, duplicate detection, background lock, cookies and session changes. No physical phone or emulator test was performed here.
+4. Set up the protected signing environment and approve the production APK checksum as described in README.md. The debug build is for private testing. No production signing key is included.
 
-## Scope still open
+## Limits
 
-Full Hindi and Bengali coverage, complete multi-account restore, robust deduplication across payment sources, web offline ledger editing, arbitrary split-category ledger postings, configurable app-specific PIN and lock timeout, recurring income, automatic contribution reminders, advanced rollover automation and net-worth history still need work. PDF uses the browser print dialog. Wrapped is a single monthly or annual portrait summary. Weekly and custom limits are separate from the monthly daily allowance. Native mobile device behavior has not been certified.
+- The animated artwork uses the existing repository recreation of the supplied logo. The original upload was unavailable as a standalone file.
+- Translations are partial. Avatars use initials. Device credentials support the Android PIN. There is no separate app PIN or custom lock timeout.
+- Replace and recovery apply to local profiles. Cloud imports add missing IDs, preserve matching cloud records and leave receipts on the device. Local imports are limited to 64 MB and cloud requests to 4 MB plus D1 batch limits. Cloud ledger reads retain the 10,000-row limit. Categories are the existing fixed set.
+- Offline launch is supported by packaged Android assets. The website requires connectivity to fetch the application. Browser storage can be evicted. Keep a separate backup.
+- Financial health and historical net worth are estimates. Opening balances are assumed to apply to the full history. Notification parsing requires user review. Reminders cover the next scheduled bill dates. Wrapped is a single portrait summary and PDF uses browser print.

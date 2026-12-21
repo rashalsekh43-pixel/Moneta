@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS authenticators (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  sealed TEXT NOT NULL,
+  recovery TEXT NOT NULL,
+  last_step INTEGER NOT NULL
+);

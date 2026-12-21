@@ -66,17 +66,29 @@ internal class LocalStore(context: Context): SQLiteOpenHelper(context,"ledger.db
 @CapacitorPlugin(name="Vault")
 class Vault: Plugin() {
     private val db by lazy { LocalStore(context) }
+    private fun slot(call:PluginCall) = when(call.getString("slot")) {
+        "local" -> "local"
+        "recovery" -> "recovery"
+        else -> "session"
+    }
+    @PluginMethod fun quickAdd(call:PluginCall) {
+        activity.runOnUiThread {
+            val add = activity.intent.action == "com.moneta.expensetracker.ADD"
+            if (add) activity.intent.action = Intent.ACTION_MAIN
+            call.resolve(JSObject().apply { put("add", add) })
+        }
+    }
     @PluginMethod fun save(call:PluginCall) {
-        try { db.save("session",requireNotNull(call.getString("value"))); call.resolve() }
+        try { db.save(slot(call),requireNotNull(call.getString("value"))); call.resolve() }
         catch (_:Exception) { call.reject("Unable to save offline changes.") }
     }
     @PluginMethod fun read(call:PluginCall) {
-        try { call.resolve(JSObject().apply { put("value",db.read("session")) }) }
+        try { call.resolve(JSObject().apply { put("value",db.read(slot(call))) }) }
         catch (_:Exception) { call.reject("Offline copy unavailable.") }
     }
     @PluginMethod fun clear(call:PluginCall) {
         context.getSharedPreferences("detection",0).edit().clear().commit()
-        db.writableDatabase.delete("cache",null,null)
+        db.writableDatabase.delete("cache","name IN ('session','inbox')",null)
         call.resolve()
     }
     @PluginMethod fun unlock(call:PluginCall) {

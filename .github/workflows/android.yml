@@ -1,0 +1,78 @@
+name: Android
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish signed Android release from main
+        type: boolean
+        default: false
+      notes:
+        description: Release notes
+        type: string
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci && npm run build && node --check dist/script.js && npm test
+      - run: npm run android:sync && cd android && bash gradlew testDebugUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: android-production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-android
+      - name: Sign and verify the expected production certificate
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/signing.jks"' EXIT
+          printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing.jks"
+          "$bt/zipalign" -f 4 app-release-unsigned.apk aligned.apk
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/signing.jks" --ks-key-alias "$ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out Moneta.apk aligned.apk
+          "$bt/apksigner" verify --print-certs Moneta.apk > cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT" cert.txt
+          ! grep -qi 'Android Debug' cert.txt
+          "$bt/aapt" dump badging Moneta.apk > meta.txt
+          grep -F "package: name='com.moneta.expensetracker'" meta.txt
+          version=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" meta.txt)
+          test -n "$version"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sha256sum Moneta.apk | tee Moneta.apk.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish immutable version tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          test -n "$NOTES"
+          gh release create "android-v$VERSION" --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --title "Moneta $VERSION" --notes "$NOTES" Moneta.apk Moneta.apk.sha256

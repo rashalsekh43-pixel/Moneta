@@ -7,5 +7,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Vault.class);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         super.onCreate(state);
+        bridge.getWebView().setBackgroundColor(android.graphics.Color.rgb(128,237,0));
+    }
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        setIntent(intent);
+        super.onNewIntent(intent);
     }
 }

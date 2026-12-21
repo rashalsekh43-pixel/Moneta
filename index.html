@@ -15,21 +15,31 @@
   <script src="script.js" defer></script>
 </head>
 <body>
-  <section class="auth-screen" id="auth-screen" aria-labelledby="auth-heading">
-    <aside class="welcome">
-      <div class="auth-brand"><img src="logo.png" class="wordmark" alt="Moneta"></div>
-      <div class="welcome-copy"><p>PERSONAL FINANCE</p><strong>Money,<br><em>made simple.</em></strong></div>
-      <svg viewBox="0 0 540 240" aria-hidden="true"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#bdf377" stop-opacity=".48"/><stop offset="1" stop-color="#bdf377" stop-opacity="0"/></linearGradient></defs>
-        <path d="M0 180 Q80 88 150 130 T300 105 T440 65 T540 12 V240 H0" fill="url(#fade)"/>
-        <path d="M0 180 Q80 88 150 130 T300 105 T440 65 T540 12" stroke="#bdf377" stroke-width="4" fill="none"/>
-        <circle cx="440" cy="65" r="9" fill="#bdf377" stroke="#123f36" stroke-width="4"/></svg>
-    </aside>
+  <div id="splash" aria-label="Moneta">
+    <svg viewBox="0 0 480 210" aria-hidden="true">
+      <defs>
+        <image id="art" href="logo.png" x="0" y="-120" width="480" height="480"/>
+        <clipPath id="cash"><path d="M145 90L231 54L275 62L273 127L244 136L162 133Z"/></clipPath>
+        <clipPath id="script-shape"><path d="M0 210V80H144L154 120Q171 102 192 109L213 110Q231 97 230 118Q254 98 269 113L278 98V8H480V210Z"/></clipPath>
+        <mask id="ink"><path d="M-48 160L27 160Q68 71 70 143T115 131T155 143C168 91 207 121 174 154L218 120L218 150L253 120L264 155Q299 154 317 122L288 140Q325 179 365 72T341 121L375 97L355 155L414 117L407 145L448 149" fill="none" stroke="white" stroke-width="108" stroke-linejoin="round" stroke-linecap="round" pathLength="1"/></mask>
+        <linearGradient id="gleam"><stop stop-color="white" stop-opacity="0"/><stop offset=".5" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></linearGradient>
+        <path id="spark" d="M0-23Q1-1 19 0Q1 1 0 23Q-1 1-19 0Q-1-1 0-23" fill="white"/>
+      </defs>
+      <g clip-path="url(#cash)"><use href="#art" class="cash"/></g>
+      <g clip-path="url(#script-shape)" mask="url(#ink)"><use href="#art"/><rect class="shine" x="-100" width="75" height="210" fill="url(#gleam)"/></g>
+      <use href="#spark" x="50" y="118" class="spark"/><use href="#spark" x="442" y="146" class="spark"/>
+    </svg>
+  </div>
+  <div id="startup-error" class="card" hidden>Unable to open your workspace safely. Check device storage and connection. <button id="retry" class="button button-primary">Retry</button></div>
+  <dialog id="auth-screen" aria-labelledby="auth-heading">
     <main class="auth-card">
+      <div class="line"><img class="wordmark" src="logo.png" alt="Moneta"><button class="icon-button" aria-label="Close" id="auth-close"><i data-lucide="x"></i></button></div>
       <label class="language">Language <select class="select-control" data-language><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select></label>
       <div class="auth-heading"><span class="auth-icon"><i data-lucide="shield-check"></i></span><p class="eyebrow">YOUR MONEY, YOUR SPACE</p><h1 id="auth-heading">Welcome back</h1><p id="auth-subtitle">Sign in to your private finance dashboard.</p></div>
       <form id="login-form" class="auth-form">
         <label class="form-field"><span>Email</span><input id="login-email" type="email" autocomplete="email" maxlength="254" required></label>
         <label class="form-field"><span>Password</span><input id="login-password" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <details id="optional-code"><summary>Two-factor sign-in</summary><label class="form-field">Authenticator or recovery code<input id="login-code" maxlength="32" autocomplete="one-time-code"></label></details>
         <label class="remember-option"><input id="remember-me" type="checkbox"><span>Keep me signed in for 30 days</span></label>
         <button class="text-button" type="button" id="forgot" hidden>Forgot password?</button>
         <div class="auth-error" id="login-error" role="alert"></div>
@@ -44,13 +54,9 @@
         <div class="auth-error" id="register-error" role="alert"></div>
         <button class="button button-primary auth-submit" type="submit"><i data-lucide="user-round-plus"></i>Create account</button>
         <p class="auth-switch">Already have an account? <button type="button" data-auth-view="login">Sign in</button></p>
-      </form>
-      <div class="auth-guest">
-        <span>Just looking around?</span>
-        <button class="button button-secondary" id="guest-mode-button" type="button"><i data-lucide="eye"></i>Use as guest</button>
-        <button id="demo" type="button" class="text-button">Explore a sample month</button><small>Your changes stay in this session and aren’t saved.</small>
-      </div>
-      <div class="auth-privacy"><i data-lucide="lock-keyhole"></i> Your data is private to your account</div>
+      <label>Password strength <meter min="0" max="3" value="0" id="strength"></meter></label></form>
+      <label class="remember-option"><input type="checkbox" id="show-password"> Show passwords</label>
+      <div class="auth-privacy"><i data-lucide="lock-keyhole"></i> Your records are private to this workspace</div>
       <div class="legacy-recovery" id="legacy-recovery" hidden>
         <strong>Previous local data found</strong>
         <p>Your older browser-only records have not been changed. Download a backup here, then sign in and import it from Settings.</p>
@@ -59,7 +65,7 @@
     </main>
 
 
-  </section>
+  </dialog>
 
   <div class="app-shell" id="app-shell" hidden>
     <aside class="sidebar" id="sidebar">
@@ -76,15 +82,10 @@
         <button class="nav-link" data-nav="tools"><i data-lucide="users"></i><span>Money tools</span></button>
         <button class="nav-link" data-nav="plans"><i data-lucide="target"></i><span>Goals & bills</span></button>
         <button class="nav-link" data-nav="ai"><i data-lucide="sparkles"></i><span>AI Assistant</span></button>
-        <button class="nav-link" data-nav="settings"><i data-lucide="settings-2"></i><span>Settings</span></button>
+        <button class="nav-link" data-nav="settings"><i data-lucide="settings-2"></i><span>Profile</span></button>
       </nav>
       <div class="sidebar-spacer"></div>
-      <div class="sidebar-tip">
-        <div class="tip-icon"><i data-lucide="sparkles"></i></div>
-        <strong>Ask Moneta</strong>
-        <p>Get ideas based on your spending and savings.</p>
-        <button class="tip-link" data-nav="ai">Open assistant <i data-lucide="arrow-up-right"></i></button>
-      </div>
+<a class="install button button-secondary" href="/download"><i data-lucide="smartphone"></i>Install Android App</a>
       <button class="profile-button" id="theme-toggle" aria-label="Toggle dark mode">
         <span class="avatar">M</span>
         <span class="profile-copy"><strong id="sidebar-user-name">My workspace</strong><small id="sidebar-user-email">Personal account</small></span>
@@ -99,13 +100,14 @@
         <div class="topbar-actions">
           <button class="icon-button" id="quick-search" title="Quick search (Ctrl / ⌘ K)" aria-label="Quick search"><i data-lucide="search"></i></button>
           <label class="currency-control"><i data-lucide="globe-2"></i><select id="currency-select" aria-label="Currency"><option value="INR">INR ₹</option><option value="USD">USD $</option><option value="EUR">EUR €</option><option value="GBP">GBP £</option></select></label>
-          <button class="button button-secondary button-small logout-button" id="logout-button" aria-label="Sign out"><i data-lucide="log-out"></i><span>Sign out</span></button>
+          <button class="avatar" data-nav="settings" aria-label="Profile">M</button>
           <button class="button button-primary button-small" id="quick-add" aria-label="Add transaction"><i data-lucide="plus"></i><span>Add transaction</span></button>
         </div>
       </header>
 
       <div class="page-wrap">
-        <div class="guest-notice" id="guest-notice" role="status" hidden><i data-lucide="clock-3"></i><span><strong>Guest mode</strong> · Changes are temporary and will be lost when you leave.</span><button id="migrate" class="text-button">Save to account</button></div>
+        <div hidden id="sample-bar" class="guest-notice">Sample data · Changes stay here until you leave. <button class="text-button" id="exit-sample">Exit sample</button></div>
+        <div hidden role="alert" id="save-warning">Device save failed. Export a backup before reloading.</div>
         <section class="page-section active" id="page-dashboard" aria-labelledby="dashboard-title">
           <div class="page-heading">
             <div><p class="eyebrow" id="today-label">YOUR MONEY, AT A GLANCE</p><h1 id="dashboard-title">Overview</h1><p class="heading-subtitle">Here’s your financial overview.</p></div>
@@ -123,6 +125,7 @@
               <details><summary>How we estimate this</summary>We take the smaller of funds after goal reserves and remaining monthly budget, subtract upcoming charges once, then divide by days left. Assumes goal savings are in your accounts. Credit limits and future income are excluded.</details>
             </article>
           </div>
+          <div class="shortcuts"><div id="quick-links"></div><button class="icon-button" id="customize" aria-label="Customize dashboard"><i data-lucide="sliders-horizontal"></i></button><a class="install button button-secondary" href="/download"><i data-lucide="smartphone"></i>Install Android App</a></div>
           <div class="dashboard-grid">
             <article class="card chart-card overview-chart-card">
               <div class="card-heading"><div><h2>Cash flow</h2><p>Income vs expenses over time</p></div><span class="chart-legend"><span><i class="legend-dot income-dot"></i>Income</span><span><i class="legend-dot expense-dot"></i>Expenses</span></span></div>
@@ -145,7 +148,7 @@
             </article>
             <article class="card month-summary-card">
               <div class="line"><h2>Goals & bills</h2><button class="text-button" data-nav="plans">Manage</button></div>
-              <div id="upcoming"></div>
+              <div id="upcoming"></div><div id="prediction"></div>
               <div class="summary-note" id="summary-note"><i data-lucide="lightbulb"></i><span>Start adding transactions to get your monthly insights.</span></div>
             </article>
           </div>
@@ -210,6 +213,10 @@
           <select id="period" aria-label="Report dates" class="select-control"><option value="month">Month to date</option><option value="day">Today</option><option value="week">Last 7 days</option><option value="year">Year to date</option><option value="custom">Custom</option></select>
           <input type="date" id="begin" aria-label="Report from"><input type="date" id="end" aria-label="Report through"></div>
           <div id="range-summary"></div><button id="range-export" class="text-button">Export period CSV</button></details>
+          <article class="card"><h2>Net worth</h2><div id="worth-summary"></div>
+          <div class="chart-wrap"><canvas id="worth-chart" aria-label="Net worth history"></canvas><div class="chart-empty" id="worth-empty"></div></div>
+          <small>Opening balances apply across the full chart. Include loan cash movements in your account balances. Goal savings are already in your accounts.</small>
+          <details><summary>View financial health score</summary><p>Each applicable check has equal weight. Missing inputs are skipped. For personal planning only. This score has no bearing on credit or lending eligibility.</p><div id="health-result"></div></details></article>
           <article id="calendar" class="card"></article>
           <p class="insight-note" id="comparison"></p><div class="insight-grid">
             <article class="insight-card"><span class="insight-icon coral"><i data-lucide="flame"></i></span><div><span>Top spending category</span><strong id="top-category">—</strong><small id="top-category-amount">No spending yet</small></div></article>
@@ -276,7 +283,7 @@
                 <label class="form-field">First charge<input name="due" type="date" required></label>
                 <button class="button button-primary">Schedule monthly</button>
               </form>
-              <div id="bill-totals"></div><div id="bills"></div>
+              <div id="bill-totals"></div><div id="bills"></div><div id="renewals"></div>
             </article>
           </div>
         </section>
@@ -317,15 +324,31 @@
         </section>
 
         <section class="page-section" id="page-settings" aria-labelledby="settings-title">
-          <div class="page-heading"><div><p class="eyebrow">YOUR PREFERENCES</p><h1 id="settings-title">Settings</h1><p class="heading-subtitle">Manage your preferences and personal finance data.</p></div></div>
-          <article class="card stack">
+          <div class="page-heading"><div><p class="eyebrow">PERSONAL INFORMATION</p><h1 id="settings-title">Profile</h1></div><img src="logo.png" class="wordmark" alt="Moneta"></div>
+          <article class="card profile-panel">
+            <div class="identity"><span class="avatar">M</span><div><h2 id="identity"></h2><small id="security-info"></small></div></div>
+            <div id="device-profile" class="stack">
+              <strong id="device-label">Local profile</strong>
+              <p>Your data is saved on this device. Sign in to back it up and access it across devices.</p>
+              <small>Clearing browser storage or uninstalling Moneta may erase unsynced records. Make a backup first. Uploading local records requires confirmation.</small>
+              <form id="edit-local" class="line"><label>Display name<input id="local-name" maxlength="80"></label><button class="button button-secondary">Save name</button></form>
+              <div class="line"><button class="button button-primary" data-access="login">Sign in</button><button class="button button-secondary" data-access="register">Create account</button><button class="text-button" id="setup-again">Finish setup</button></div>
+              <button class="text-button" id="recover">Review previous recovery copy</button>
+            </div>
+            <div class="account-only"><details><summary>Manage devices and active sessions</summary><div id="sessions"></div></details>
+            <div class="line"><button class="text-button" id="merge-device">Review local records</button>          <button class="button button-secondary button-small" id="logout-button" aria-label="Sign out"><i data-lucide="log-out"></i><span>Sign out</span></button></div></div>
+          </article>
+          <article class="card settings-card profile-panel">
+            <h2>Accounts and preferences</h2>
             <div class="line"><button data-nav="wallets" class="text-button">Accounts</button><button data-nav="plans" class="text-button">Goals & bills</button><button data-nav="budgets" class="text-button">Budgets</button><button data-nav="tools" class="text-button">Money tools</button><button data-nav="ai" class="text-button">Assistant</button></div>
             <label class="language">Language <select class="select-control" data-language><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select></label>
             <label><input id="system" type="checkbox"> Follow system theme on this device</label>
             <div class="account-only"><button id="sync" class="button button-secondary">Sync now</button> <span id="sync-status" role="status"></span></div>
             <button class="button button-secondary account-only" id="logout-all">Sign out on all devices</button>
-            <div id="native-settings" hidden><button id="app-lock" class="button button-secondary">Enable device lock</button> <button class="button button-secondary" id="remind">Schedule bill reminders</button></div>
-            <details><summary>Privacy policy</summary><p>Moneta stores your account, password hash, sessions, ledger, budgets, plans and chats in Cloudflare D1 until you delete them or your account. Session access expires. Sign out to revoke access. Android caches a copy encrypted on this device for offline use until sign-out. Guest entries stay in memory. Exports are unencrypted and remain wherever you save them. When enabled, recovery and verification send your email address and a one-time code to Resend. The optional AI setting sends your question, recent context and financial totals to Cloudflare Workers AI. Local reminders use Android notifications. Moneta has no bank access. Never enter banking credentials.</p></details>
+            <h2>Security and privacy</h2>
+            <button id="factor" class="text-button account-only" hidden></button><div id="native-settings" hidden><button class="text-button" id="check-update">Check for updates</button><p>Device lock supports fingerprint or your Android PIN, pattern or password.</p><button id="app-lock" class="button button-secondary">Enable device lock</button> <button class="button button-secondary" id="remind">Schedule bill reminders</button></div>
+            <h2>Help and support</h2><div class="shortcuts"><a class="install button button-secondary" href="/download"><i data-lucide="smartphone"></i>Install Android App</a><a class="text-button" href="/about">About Moneta</a><a class="text-button" href="/faq">FAQ</a><a class="text-button" href="/features">Features</a><a class="text-button" href="/support">Support</a><a class="text-button" href="/terms">Terms</a><a class="text-button" href="/privacy">Privacy</a></div>
+            <details><summary>Privacy policy</summary><p>Moneta stores your account, password hash, sessions, ledger, budgets, plans and chats in Cloudflare D1 until you delete them or your account. Session access expires. Sign out to revoke access. Android caches a copy encrypted on this device for offline use until sign-out. Your local profile is encrypted on this device. Exports can be password protected and remain wherever you save them. When enabled, recovery and verification send your email address and a one-time code to Resend. The optional AI setting sends your question, recent context and financial totals to Cloudflare Workers AI. Local reminders use Android notifications. Moneta has no bank access. Never enter banking credentials.</p></details>
           </article>
           <div class="settings-grid">
             <article class="card settings-card account-only">
@@ -335,11 +358,11 @@
               <form id="password-form"><label class="form-field"><span>Current password</span><input id="current-password" type="password" autocomplete="current-password" maxlength="128" required></label><label class="form-field"><span>New password <em>At least 10 characters</em></span><input id="new-password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="form-field"><span>Confirm new password</span><input id="confirm-new-password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><div class="form-error" id="password-error" role="alert"></div><button class="button button-secondary" type="submit"><i data-lucide="key-round"></i>Update password</button></form>
             </article>
             <article class="card settings-card">
-              <div class="settings-title"><span class="settings-icon blue"><i data-lucide="hard-drive-download"></i></span><div><h2>Your data</h2><p>Your information is private to your account.</p></div></div>
+              <div class="settings-title"><span class="settings-icon blue"><i data-lucide="hard-drive-download"></i></span><div><h2>Data and backup</h2><p>Keep backups somewhere private.</p></div></div>
               <div class="setting-row"><span><strong>Currency</strong><small>Display units only. Amounts are not converted.</small></span><select id="settings-currency" class="select-control"><option value="INR">Indian Rupee (₹)</option><option value="USD">US Dollar ($)</option><option value="EUR">Euro (€)</option><option value="GBP">British Pound (£)</option></select></div>
               <div class="setting-row"><span><strong>Appearance</strong><small>Switch between light and dark mode</small></span><button class="button button-secondary" id="settings-theme"><i data-lucide="moon"></i>Toggle theme</button></div>
-              <div class="setting-row"><span><strong>Export backup</strong><small>Download records including accounts, trackers and plans. Restore supports transactions, budgets and preferences.</small></span><button class="button button-secondary" id="export-json"><i data-lucide="download"></i>Export JSON</button></div>
-              <div class="setting-row"><span><strong>Import backup</strong><small>Add transactions and restore budgets from a Moneta JSON backup</small></span><button class="button button-secondary" id="import-json"><i data-lucide="upload"></i>Import JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>
+              <div class="setting-row"><span><strong>Export backup</strong><small>Include plans, accounts and available receipts. <label><input type="checkbox" id="encrypt-export"> Encrypt backup</label></small></span><button class="button button-secondary" id="export-json"><i data-lucide="download"></i>Export JSON</button></div>
+              <div class="setting-row"><span><strong>Import backup</strong><small>Review records before restoring. Cloud imports only add missing records.</small></span><button class="button button-secondary" id="import-json"><i data-lucide="upload"></i>Import JSON</button><input id="import-file" type="file" accept=".json,application/json" hidden></div>
               <div class="setting-row danger-row"><span><strong>Clear all financial data</strong><small>Remove your transactions, budgets and plans without deleting your account</small></span><button class="button button-danger" id="clear-data"><i data-lucide="trash-2"></i>Clear data</button></div>
               <div class="setting-row danger-row account-only"><span><strong>Delete account</strong><small>Permanently delete your account and all associated data</small></span><button class="button button-danger" id="delete-account"><i data-lucide="user-round-x"></i>Delete account</button></div>
             </article>
@@ -352,7 +375,7 @@
 
           <span class="footer-watermark">Made with love <span aria-hidden="true">❤️</span> by Rashal</span>
         </div>
-        <span><i data-lucide="lock-keyhole"></i> Your data is private to your account</span>
+        <span><i data-lucide="lock-keyhole"></i> Your records are private to this workspace</span>
       </footer>
     </main>
   </div>
@@ -394,7 +417,7 @@
         <p>English OCR runs on this device. Check the fields before saving. Attached images stay on this device until sign-out or deletion.</p>
         <input type="file" accept="image/*" id="photo" aria-label="Choose receipt">
         <div class="line"><button class="text-button" type="button" id="scan">Scan receipt</button>
-        <label class="account-only"><input type="checkbox" id="keep-photo"> Attach locally</label></div>
+        <label><input type="checkbox" id="keep-photo"> Attach locally</label></div>
         <output id="scan-status"></output><img id="preview" hidden alt="Receipt"></details>
         <div class="form-error" id="form-error" role="alert"></div>
         <div class="modal-actions"><button type="button" class="button button-secondary" data-close-modal>Cancel</button><button type="submit" class="button button-primary" id="save-transaction"><i data-lucide="check"></i>Save transaction</button></div>
@@ -431,17 +454,27 @@
 <label hidden>New password<input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128"></label>
 <output></output><div class="line"><button type="button" class="text-button" id="cancel-mail">Close</button><button class="button button-primary" id="mail-submit">Send code</button></div>
 </form></dialog>
+<dialog id="factor-dialog"><form class="stack" id="factor-form">
+<h2>Two-factor authentication</h2><p id="factor-guide"></p>
+<label>Current password<input name="password" type="password" autocomplete="current-password" required></label>
+<label>Authenticator or recovery code<input name="code" maxlength="32" autocomplete="one-time-code" required></label>
+<output role="alert"></output><button class="button button-primary">Confirm</button>
+<button class="text-button" id="factor-cancel" type="button">Cancel</button></form></dialog>
+<dialog id="layout-dialog"><h2>Customize dashboard</h2><div id="layout-options"></div><div class="line"><button id="defaults" class="text-button">Restore defaults</button><button id="layout-done" class="button button-primary">Done</button></div></dialog>
+<dialog id="restore"><h2 id="restore-heading"></h2><div id="counts"></div>
+<details><summary>Review before merging</summary><div id="review"></div></details>
+<p id="restore-info"></p><output role="alert"></output><div class="stack"><button class="button button-primary" id="merge"></button><button class="button button-secondary" id="replace">Replace local records</button><button class="text-button" id="cancel-import"></button></div></dialog>
 <dialog id="onboarding">
   <form class="stack" id="first-steps">
     <img src="logo.png" alt="Moneta" class="wordmark">
     <small id="step-count"></small>
-    <section><h2>Welcome to Moneta</h2><p>Money, made simple.</p><p>Add a few details or skip setup and come back later.</p></section>
+    <section><h2>Welcome to Moneta</h2><p>Money, made simple.</p><p>Add a few details or skip setup and come back later.</p><button class="text-button" type="button" id="demo">Explore sample data</button></section>
+    <section hidden><h2>What should we call you?</h2><label>Display name (optional)<input name="nickname" maxlength="80"></label></section>
     <section hidden><h2>Make it yours</h2><label>Language<select name="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="bn">বাংলা</option></select></label><label>Currency<select name="currency"><option>INR</option><option>USD</option><option>EUR</option><option>GBP</option></select></label></section>
     <section hidden><h2>Opening balance</h2><p>Only enter money that is not already in your ledger.</p><label>Cash or bank balance<input type="number" step=".01" name="opening"></label></section>
     <section hidden><h2>Monthly budget</h2><label>Spending limit<input type="number" min=".01" step=".01" name="budget"></label></section>
     <section hidden><h2>Set a savings goal</h2><label>Goal name<input maxlength="70" name="goal"></label><label>Target amount<input type="number" min=".01" step=".01" name="target"></label></section>
-    <section hidden><h2>All set</h2><p>You can change your preferences in Profile.</p></section>
-    <output></output><div class="line"><button type="button" class="text-button" id="skip-setup">Skip setup</button><button class="button button-primary" id="continue-setup">Continue</button></div>
+    <output></output><div class="line"><button type="button" class="text-button" id="skip-setup">Skip for now</button><button class="button button-primary" id="continue-setup">Continue</button></div>
   </form>
 </dialog>
 </body>
